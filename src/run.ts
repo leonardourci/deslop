@@ -396,6 +396,10 @@ async function performRun({
   id: string;
 }) {
   await cleanTree({ cwd: places.root });
+  const info = await branchInfo({
+    cwd: places.root,
+    override: options.base,
+  });
   const config = await loadConfig({ places });
   const settings = loadSettings({ home: places.home });
   const choices = reviewerChoices({
@@ -437,6 +441,7 @@ async function performRun({
       config,
       settings,
       choices,
+      info,
       step: (name) => write({ step: name }),
       claimed: (record) => write({ record }),
     });
@@ -465,6 +470,7 @@ async function reviewRun({
   config,
   settings,
   choices,
+  info,
   step,
   claimed
 }: {
@@ -475,14 +481,11 @@ async function reviewRun({
   config: Config;
   settings: Settings;
   choices: string[];
+  info: Awaited<ReturnType<typeof branchInfo>>;
   step: (name: string) => void;
   claimed: (record: string) => void;
 }) {
   const cwd = places.root;
-  const info = await branchInfo({
-    cwd,
-    override: options.base,
-  });
   const intent = readIntent({
     file: options.intent,
     prBody: info.pr?.body,

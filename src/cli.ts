@@ -311,7 +311,7 @@ async function status({
   places: Places;
   options: CliOptions;
 }) {
-  if (!options.publish) console.log(describeRun(currentRun({ places })));
+  console.log(describeRun(currentRun({ places })));
   const cwd = places.root,
     head = await git({
       cwd,
