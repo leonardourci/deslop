@@ -408,6 +408,11 @@ async function performRun({
   });
   if (!choices.some((name) => name === 'codex' || name === 'claude' || Object.hasOwn(config.reviewers ?? {}, name)))
     throw new DeslopError('REVIEWER', `No configured reviewer matches: ${choices.join(', ')}`);
+  const intent = readIntent({
+    file: options.intent,
+    prBody: info.pr?.body,
+  });
+  const override = tryOverride({ intent });
   const root = join(places.root, '.deslop'),
     dir = join(root, 'runs', id),
     file = join(dir, 'run.json');
@@ -438,6 +443,8 @@ async function performRun({
       settings,
       choices,
       info,
+      intent,
+      override,
       step: (name) => write({ step: name }),
       claimed: (record) => {
         write({ record });
@@ -473,6 +480,8 @@ async function reviewRun({
   settings,
   choices,
   info,
+  intent,
+  override,
   step,
   claimed
 }: {
@@ -484,16 +493,13 @@ async function reviewRun({
   settings: Settings;
   choices: string[];
   info: Awaited<ReturnType<typeof branchInfo>>;
+  intent?: string;
+  override: ReturnType<typeof tryOverride>;
   step: (name: string) => void;
   claimed: (record: string) => void;
 }) {
   const cwd = places.root;
   let config = initialConfig;
-  const intent = readIntent({
-    file: options.intent,
-    prBody: info.pr?.body,
-  });
-  const override = tryOverride({ intent });
   const initialHead = await git({
     cwd,
     args: ['rev-parse', 'HEAD'],
@@ -957,17 +963,28 @@ async function reviewRun({
     };
     throw failure;
   } finally {
-    allowCleanupCommands();
-    data.unpushed =
-      data.commits.length > 0 &&
-      (stopRequested() ? pushedHead : await remoteHead({
-        cwd,
-        branch: info.branch,
-      }).catch(() => null)) !==
-        (await git({
+    let remote = pushedHead;
+    if (data.commits.length && !stopRequested()) {
+      try {
+        remote = await remoteHead({
           cwd,
-          args: ['rev-parse', 'HEAD'],
-        }));
+          branch: info.branch,
+        });
+      } catch (error) {
+        if (error.code !== 'COMMAND_INTERRUPTED') remote = null;
+      }
+    }
+    allowCleanupCommands();
+    if (data.commits.length || data.verdict === 'stopped') {
+      const head = await git({
+        cwd,
+        args: ['rev-parse', 'HEAD'],
+      });
+      if (data.verdict === 'stopped') data.head = head;
+      data.unpushed = data.commits.length > 0 && remote !== head;
+    } else {
+      data.unpushed = false;
+    }
     data.left = await dirtyPaths({ cwd });
     save();
     printSummary({
@@ -1134,7 +1151,7 @@ async function dirtyCommitPaths({
   cwd: string;
   commits: string[];
 }) {
-  const paths = await Promise.all(
+  const results = await Promise.allSettled(
     commits.map((commit) =>
       git({
         cwd,
@@ -1142,6 +1159,10 @@ async function dirtyCommitPaths({
       }),
     ),
   );
+  const paths = results.map((result) => {
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  });
   return [
     ...new Set(paths.flatMap((value) => value.split('\n').filter(Boolean))),
   ];

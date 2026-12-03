@@ -253,19 +253,15 @@ async function stop({ places }: { places: Places }) {
   }
   while (liveOwner({ file })?.name === owner.name)
     await new Promise((resolve) => setTimeout(resolve, STOP_POLL_MS));
-  console.log(describeRun((owner.id && readRun({
+  const ended = owner.id ? readRun({
     places,
     id: owner.id,
-  })) || {}));
+  }) : undefined;
+  console.log(ended ? describeRun(ended) : `run: process ${owner.pid} released the checkout`);
 }
-async function detach({
-  cwd,
-  argv,
-  reviewer
-}: {
+async function detach({ cwd, argv }: {
   cwd: string;
   argv: string[];
-  reviewer?: string;
 }) {
   const child = spawn(
     process.execPath,
@@ -273,7 +269,6 @@ async function detach({
       ...process.execArgv,
       process.argv[1],
       ...argv,
-      ...(reviewer ? ['--reviewer', reviewer] : []),
     ],
     {
       cwd,
@@ -297,8 +292,9 @@ async function detach({
       reject(new DeslopError('DETACH', 'deslop run exited before starting')),
     );
   });
-  if (started.error) throw new DeslopError(started.code, started.error);
+  if (child.connected) child.disconnect();
   child.unref();
+  if (started.error) throw new DeslopError(started.code, started.error);
   console.log(
     `run: ${started.id}\nrun file: ${started.file}\nprogress: deslop status\nstop: deslop stop`,
   );
@@ -538,15 +534,10 @@ async function main({
       flag: '--reviewer',
       question: 'Reviewer',
     });
-  if (options.detach)
+  if (options.detach && !announce)
     return await detach({
       cwd,
-      argv: argv.flatMap((arg) => {
-        if (arg === '--detach') return [];
-        if (arg.startsWith('--detach=')) return [arg.slice('--detach='.length)];
-        return [arg];
-      }),
-      reviewer: prompted,
+      argv: prompted ? [...argv, '--reviewer', prompted] : argv,
     });
   options.onStart = announce;
   const result = await run({
@@ -560,8 +551,8 @@ let announce =
     ? (message: object) => {
         announce = undefined;
         if (!process.connected) return;
-        process.send(message, () => {
-          if (process.connected) process.disconnect();
+        process.send(message, (error) => {
+          if (error && process.connected) process.disconnect();
         });
       }
     : undefined;

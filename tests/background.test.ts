@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fixture } from './fixtures.ts';
 
 const posix = { skip: process.platform === 'win32' };
@@ -16,8 +15,26 @@ function running(pid: number) {
     return false;
   }
 }
-async function until(condition: () => boolean) {
-  while (!condition()) await delay(20);
+async function until(directories: string[], signal: AbortSignal, condition: () => boolean) {
+  const watchers: ReturnType<typeof watch>[] = [];
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const inspect = () => {
+        try {
+          if (condition()) resolve();
+        } catch (error) {
+          reject(error);
+        }
+      };
+      for (const directory of directories)
+        watchers.push(watch(directory, { signal }, inspect).on('error', reject));
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      if (signal.aborted) reject(signal.reason);
+      inspect();
+    });
+  } finally {
+    for (const watcher of watchers) watcher.close();
+  }
 }
 function started(output: string) {
   const file = output.match(/^run file: (.+)$/m)?.[1];
@@ -38,7 +55,7 @@ test('a detached run survives its caller dying and reports progress and its verd
     process.execPath,
     [
       '-e',
-      `const r=require('node:child_process').spawnSync(process.execPath,${JSON.stringify([f.cli, 'run', '--detach', '--reviewer', 'fixture'])},{encoding:'utf8'});process.stdout.write(r.stdout+r.stderr+'caller done\\n');setInterval(()=>{},1000)`,
+      `const r=require('node:child_process').spawnSync(process.execPath,${JSON.stringify([f.cli, 'run', '--detach', '--reviewer', 'fixture'])},{encoding:'utf8'});process.stdout.end(r.stdout+r.stderr);process.exitCode=r.status??1;if(!process.exitCode)process.stdin.resume()`,
     ],
     {
       cwd: f.root,
@@ -50,12 +67,7 @@ test('a detached run survives its caller dying and reports progress and its verd
     if (caller.exitCode === null && caller.signalCode === null) process.kill(-caller.pid, 'SIGKILL');
   });
   let output = '';
-  caller.stdout.on('data', (chunk) => (output += chunk));
-  await until(() => {
-    assert.equal(caller.exitCode, null, output);
-    assert.equal(caller.signalCode, null, output);
-    return output.includes('caller done');
-  });
+  for await (const chunk of caller.stdout) output += chunk;
   const {
     file,
     run
@@ -66,7 +78,7 @@ test('a detached run survives its caller dying and reports progress and its verd
   });
   assert.equal(run().status, 'running');
   process.kill(-caller.pid, 'SIGKILL');
-  await until(() => {
+  await until([f.home, dirname(file)], t.signal, () => {
     assert.equal(run().status, 'running', JSON.stringify(run()));
     return existsSync(`${gate}.ready`);
   });
@@ -76,7 +88,7 @@ test('a detached run survives its caller dying and reports progress and its verd
   assert.match(competing.stderr, /RUN_IN_PROGRESS/);
   assert.match(f.call('status').stdout, new RegExp(`^run: running at review, ${run().id}\\nrun file: ${file}$`, 'm'));
   writeFileSync(gate, '');
-  await until(() => run().status !== 'running');
+  await until([dirname(file)], t.signal, () => run().status !== 'running');
   assert.equal(run().status, 'passed');
   assert.equal(f.runs()[0].verdict, 'passed');
   assert.equal(run().record.endsWith('.json'), true);
@@ -99,12 +111,15 @@ setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
   f.commit();
   const detached = f.call('run', '--detach', '--reviewer', 'fixture');
   assert.equal(detached.status, 0, detached.stdout + detached.stderr);
-  const { run } = started(detached.stdout);
+  const {
+    file,
+    run,
+  } = started(detached.stdout);
   const { pid } = run();
   t.after(() => {
     if (running(pid)) process.kill(pid, 'SIGTERM');
   });
-  await until(() => {
+  await until([f.home, dirname(file)], t.signal, () => {
     assert.equal(run().status, 'running', JSON.stringify(run()));
     return existsSync(`${gate}.ready`);
   });
@@ -134,10 +149,11 @@ test('a detached run that cannot start reports why and leaves no run behind', (t
   const missingIntent = f.call('run', '--detach', '--reviewer', 'fixture', '--intent', 'missing-intent.md');
   assert.notEqual(missingIntent.status, 0);
   assert.match(missingIntent.stderr, /Cannot read --intent file/);
+  assert.match(f.call('status').stdout, /^run: none$/m);
 
   writeFileSync(join(f.root, 'untracked'), 'dirty');
   const result = f.call('run', '--detach', '--reviewer', 'fixture');
   assert.notEqual(result.status, 0);
   assert.equal(result.stderr.trim(), 'commit or stash your changes first');
-  assert.match(f.call('status').stdout, /^run: failed at starting,/);
+  assert.match(f.call('status').stdout, /^run: none$/m);
 });
