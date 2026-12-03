@@ -273,6 +273,7 @@ export async function waitForChecks({
       )
         return checks;
     } catch (error) {
+      if (error.code === 'COMMAND_INTERRUPTED') throw error;
       lastError = error;
     }
     await new Promise((resolve) =>

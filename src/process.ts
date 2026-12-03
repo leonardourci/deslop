@@ -32,6 +32,10 @@ export async function execute({
   timeoutCode?: string;
 }): Promise<string> {
   return await new Promise((resolve, reject) => {
+    if (stopSignal) {
+      reject(new DeslopError('COMMAND_INTERRUPTED', `${command} not started: deslop is stopping (${stopSignal})`));
+      return;
+    }
     const child = spawn(command, args, {
       cwd,
       env,
@@ -81,8 +85,7 @@ export async function execute({
       });
     };
     const timer = setTimeout(() => terminate('timeout'), timeoutMs);
-    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-    const handlers = signals.map(signal => ({
+    const handlers = STOP_SIGNALS.map(signal => ({
       signal,
       handler: () => terminate(signal)
     }));
@@ -158,4 +161,33 @@ export async function git({
   });
 }
 
+let stopSignal: string | undefined;
+export function stopRequested() {
+  return stopSignal;
+}
+export async function stoppable<T>(work: () => Promise<T>) {
+  const handlers = STOP_SIGNALS.map((signal) => ({
+    signal,
+    handler: () => {
+      stopSignal ??= signal;
+    },
+  }));
+  for (const {
+    signal,
+    handler
+  } of handlers) process.on(signal, handler);
+  try {
+    return await work();
+  } finally {
+    for (const {
+      signal,
+      handler
+    } of handlers) process.removeListener(signal, handler);
+  }
+}
+export function allowCleanupCommands() {
+  stopSignal = undefined;
+}
+
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const KILL_GRACE_MS = 1000;
