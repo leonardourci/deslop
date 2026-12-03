@@ -3,14 +3,24 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DeslopError } from './process.ts';
 
-export function alive({ pid }: { pid: number }) {
-  if (!Number.isInteger(pid) || pid <= 0) return true;
+function alive({ pid }: { pid: number }) {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
     return error.code !== 'ESRCH';
   }
+}
+
+function parseOwner(name: string) {
+  const match = /^([1-9]\d*)-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(name);
+  if (!match) return undefined;
+  const pid = Number(match[1]);
+  if (pid > 0x7fffffff) return undefined;
+  return {
+    pid,
+    id: match[2],
+  };
 }
 
 export function liveOwner({ file }: { file: string }) {
@@ -22,13 +32,10 @@ export function liveOwner({ file }: { file: string }) {
     throw error;
   }
   for (const name of owners) {
-    const split = name.indexOf('-');
-    const pid = Number(name.slice(0, split));
-    if (alive({ pid }))
-      return {
-        pid,
-        id: name.slice(split + 1),
-      };
+    const owner = parseOwner(name);
+    if (!owner)
+      throw new DeslopError('LOCK', `Invalid deslop lock owner: ${name}`);
+    if (alive(owner)) return owner;
   }
   return undefined;
 }
@@ -62,8 +69,13 @@ export async function exclusiveRun<T>({
           if (readError.code !== 'ENOTDIR') throw readError;
           throw new DeslopError('LEGACY_LOCK', 'Legacy deslop lock found; stop older writers and remove it before retrying');
         }
-        if (owners.some((name) => alive({ pid: Number(name.split('-')[0]) })))
-          throw new DeslopError('RUN_IN_PROGRESS', 'deslop is already running in this checkout');
+        for (const name of owners) {
+          const existing = parseOwner(name);
+          if (!existing)
+            throw new DeslopError('LOCK', `Invalid deslop lock owner: ${name}`);
+          if (alive(existing))
+            throw new DeslopError('RUN_IN_PROGRESS', 'deslop is already running in this checkout');
+        }
         try {
           for (const name of owners) unlinkSync(join(file, name));
           if (owners.length) console.error(`Recovered deslop lock from dead owner ${owners.join(', ')}`);

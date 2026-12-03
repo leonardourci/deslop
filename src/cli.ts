@@ -21,8 +21,8 @@ import {
   select,
 } from './config.ts';
 import { git, DeslopError } from './process.ts';
-import { currentRun, run } from './run.ts';
-import { alive } from './local.ts';
+import { currentRun, readRun, run } from './run.ts';
+import { liveOwner } from './local.ts';
 import { dirtyPaths, optionalGit } from './git.ts';
 import { requiredValue } from './prompt.ts';
 import { DEFAULT_SKILLS, canonicalSkill } from './instructions.ts';
@@ -229,18 +229,19 @@ function copySkill({
   writeFileSync(target, readFileSync(DEFAULT_SKILLS[name]), { flag: 'wx' });
   console.log(`wrote: ${target}\nnext: edit it and commit; it replaces the shipped ${name}`);
 }
-function describeRun({ places }: { places: Places }) {
+function describeRun(current: ReturnType<typeof currentRun>) {
   const {
     owner,
     file,
     run
-  } = currentRun({ places });
+  } = current;
   if (!run) return owner ? `run: starting, process ${owner.pid}` : 'run: none';
   const state = run.status === 'running' && !owner ? 'died' : run.status;
   return `run: ${state} at ${run.step}, ${run.id}\nrun file: ${file}`;
 }
 async function stop({ places }: { places: Places }) {
-  const { owner } = currentRun({ places });
+  const file = places.lock;
+  const owner = liveOwner({ file });
   if (!owner) {
     console.log('run: none in progress');
     return;
@@ -250,9 +251,12 @@ async function stop({ places }: { places: Places }) {
   } catch (error) {
     if (error.code !== 'ESRCH') throw error;
   }
-  while (alive({ pid: owner.pid }))
+  while (liveOwner({ file })?.id === owner.id)
     await new Promise((resolve) => setTimeout(resolve, STOP_POLL_MS));
-  console.log(describeRun({ places }));
+  console.log(describeRun(readRun({
+    places,
+    id: owner.id,
+  }) ?? {}));
 }
 async function detach({
   cwd,
@@ -294,7 +298,7 @@ async function detach({
     );
   });
   if (started.error) throw new DeslopError(started.code, started.error);
-  child.disconnect();
+  if (child.connected) child.disconnect();
   child.unref();
   console.log(
     `run: ${started.id}\nrun file: ${started.file}\nprogress: deslop status\nstop: deslop stop`,
@@ -307,7 +311,7 @@ async function status({
   places: Places;
   options: CliOptions;
 }) {
-  console.log(describeRun({ places }));
+  if (!options.publish) console.log(describeRun(currentRun({ places })));
   const cwd = places.root,
     head = await git({
       cwd,

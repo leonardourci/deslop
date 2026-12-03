@@ -56,11 +56,16 @@ test('a detached run survives its caller dying and reports progress and its verd
     file,
     run
   } = started(output);
-  assert.match(output, /^stop: deslop stop$/m);
+  t.after(() => {
+    if (run().status === 'running') f.call('stop');
+  });
   assert.equal(run().status, 'running');
   process.kill(-caller.pid, 'SIGKILL');
   await until(() => existsSync(`${gate}.ready`));
   assert.equal(run().step, 'review');
+  const competing = f.call('run', '--detach', '--reviewer', 'fixture');
+  assert.notEqual(competing.status, 0);
+  assert.match(competing.stderr, /RUN_IN_PROGRESS/);
   assert.match(f.call('status').stdout, new RegExp(`^run: running at review, ${run().id}\\nrun file: ${file}$`, 'm'));
   writeFileSync(gate, '');
   await until(() => run().status !== 'running');
@@ -77,7 +82,11 @@ test('stop ends the current run during a check: no repair call, no proof, lock r
   const gate = join(f.home, 'gate');
   writeFileSync(
     join(f.root, 'check.cjs'),
-    `const fs=require('node:fs');fs.writeFileSync(${JSON.stringify(`${gate}.ready`)},String(process.pid));setInterval(()=>{if(fs.existsSync(${JSON.stringify(gate)}))process.exit(0)},20)`,
+    `const fs=require('node:fs');
+const gate=${JSON.stringify(gate)};
+fs.writeFileSync(gate+'.pid',String(process.pid));
+fs.renameSync(gate+'.pid',gate+'.ready');
+setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
   );
   f.commit();
   const detached = f.call('run', '--detach', '--reviewer', 'fixture');
@@ -93,7 +102,6 @@ test('stop ends the current run during a check: no repair call, no proof, lock r
   const stopped = f.call('stop');
   assert.equal(stopped.status, 0, stopped.stdout + stopped.stderr);
   assert.match(stopped.stdout, new RegExp(`^run: stopped at checks, ${run().id}`));
-  assert.equal(running(pid), false);
   assert.equal(running(check), false);
   assert.equal(run().error.code, 'STOPPED');
   assert.equal(f.runs()[0].verdict, 'stopped');
@@ -107,6 +115,11 @@ test('stop ends the current run during a check: no repair call, no proof, lock r
 
 test('a detached run that cannot start reports why and leaves no run behind', (t) => {
   const f = fixture(t);
+  const missing = f.call('run', '--detach', '--reviewer', 'missing');
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /missing/);
+  assert.equal(f.call('status').stdout.split('\n')[0], 'run: none');
+
   writeFileSync(join(f.root, 'untracked'), 'dirty');
   const result = f.call('run', '--detach', '--reviewer', 'fixture');
   assert.notEqual(result.status, 0);

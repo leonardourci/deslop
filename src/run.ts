@@ -338,29 +338,44 @@ export async function run({
       ),
   });
 }
+export function readRun({
+  places,
+  id,
+}: {
+  places: Places;
+  id: string;
+}) {
+  const file = join(places.root, '.deslop', 'runs', id, 'run.json');
+  try {
+    return {
+      file,
+      run: JSON.parse(readFileSync(file, 'utf8')) as LiveRun,
+    };
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  }
+}
 export function currentRun({ places }: { places: Places }): {
   owner?: ReturnType<typeof liveOwner>;
   file?: string;
   run?: LiveRun;
 } {
   const runs = join(places.root, '.deslop', 'runs');
-  const read = (id: string) => {
-    const file = join(runs, id, 'run.json');
-    return existsSync(file)
-      ? {
-          file,
-          run: JSON.parse(readFileSync(file, 'utf8')) as LiveRun,
-        }
-      : undefined;
-  };
   const owner = liveOwner({ file: places.lock });
   if (owner)
     return {
       owner,
-      ...read(owner.id),
+      ...readRun({
+        places,
+        id: owner.id,
+      }),
     };
   return (existsSync(runs) ? readdirSync(runs) : [])
-    .map(read)
+    .map((id) => readRun({
+      places,
+      id,
+    }))
     .filter(Boolean)
     .sort((left, right) => left.run.startedAt.localeCompare(right.run.startedAt))
     .at(-1) ?? {};
@@ -381,6 +396,14 @@ async function performRun({
   id: string;
 }) {
   await cleanTree({ cwd: places.root });
+  const config = await loadConfig({ places });
+  const settings = loadSettings({ home: places.home });
+  const choices = reviewerChoices({
+    override: options.reviewer,
+    settings,
+  });
+  if (!choices.some((name) => name === 'codex' || name === 'claude' || Object.hasOwn(config.reviewers ?? {}, name)))
+    throw new DeslopError('REVIEWER', `No configured reviewer matches: ${choices.join(', ')}`);
   const root = join(places.root, '.deslop'),
     dir = join(root, 'runs', id),
     file = join(dir, 'run.json');
@@ -411,10 +434,16 @@ async function performRun({
       options,
       id,
       dir,
+      config,
+      settings,
+      choices,
       step: (name) => write({ step: name }),
       claimed: (record) => write({ record }),
     });
-    write({ status: data.verdict === 'passed' ? 'passed' : 'failed' });
+    write({
+      status: data.verdict === 'passed' ? 'passed' : 'failed',
+      error: data.error,
+    });
     return data;
   } catch (error) {
     const failure = stopOutcome(error);
@@ -433,6 +462,9 @@ async function reviewRun({
   options,
   id,
   dir,
+  config,
+  settings,
+  choices,
   step,
   claimed
 }: {
@@ -440,6 +472,9 @@ async function reviewRun({
   options: RunOptions;
   id: string;
   dir: string;
+  config: Config;
+  settings: Settings;
+  choices: string[];
   step: (name: string) => void;
   claimed: (record: string) => void;
 }) {
@@ -453,12 +488,6 @@ async function reviewRun({
     prBody: info.pr?.body,
   });
   const override = tryOverride({ intent });
-  let config = await loadConfig({ places });
-  const settings = loadSettings({ home: places.home });
-  const choices = reviewerChoices({
-    override: options.reviewer,
-    settings,
-  });
   const initialHead = await git({
     cwd,
     args: ['rev-parse', 'HEAD'],
@@ -894,6 +923,7 @@ async function reviewRun({
         JSON.stringify(marker),
         data.head,
       ],
+      finishOnStop: true,
     });
     try {
       Object.assign(
@@ -924,6 +954,7 @@ async function reviewRun({
     throw failure;
   } finally {
     allowCleanupCommands();
+    save();
     data.unpushed =
       data.commits.length > 0 &&
       (await remoteHead({

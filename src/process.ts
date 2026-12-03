@@ -21,6 +21,7 @@ export async function execute({
   log,
   timeoutMs = 15 * 60 * 1000,
   timeoutCode = 'COMMAND_TIMEOUT',
+  finishOnStop = false,
 }: {
   command: string;
   args?: string[];
@@ -30,10 +31,12 @@ export async function execute({
   log?: Writable;
   timeoutMs?: number;
   timeoutCode?: string;
+  finishOnStop?: boolean;
 }): Promise<string> {
   return await new Promise((resolve, reject) => {
-    if (stopSignal) {
-      reject(new DeslopError('COMMAND_INTERRUPTED', `${command} not started: deslop is stopping (${stopSignal})`));
+    const stopped = stopRequested();
+    if (stopped && !cleaningUp) {
+      reject(new DeslopError('COMMAND_INTERRUPTED', `${command} not started: deslop is stopping (${stopped})`));
       return;
     }
     const child = spawn(command, args, {
@@ -85,7 +88,7 @@ export async function execute({
       });
     };
     const timer = setTimeout(() => terminate('timeout'), timeoutMs);
-    const handlers = STOP_SIGNALS.map(signal => ({
+    const handlers = finishOnStop || cleaningUp ? [] : STOP_SIGNALS.map(signal => ({
       signal,
       handler: () => terminate(signal)
     }));
@@ -149,27 +152,36 @@ export async function execute({
 
 export async function git({
   cwd,
-  args
+  args,
+  finishOnStop,
 }: {
   cwd: string;
   args: string[];
+  finishOnStop?: boolean;
 }) {
   return await execute({
     cwd,
     command: 'git',
     args,
+    finishOnStop,
   });
 }
 
-let stopSignal: string | undefined;
+let cancellation: AbortController | undefined;
+let cleaningUp = false;
 export function stopRequested() {
-  return stopSignal;
+  return cancellation?.signal.reason;
+}
+export function interruptionSignal() {
+  return cancellation?.signal;
 }
 export async function stoppable<T>(work: () => Promise<T>) {
+  const controller = new AbortController();
+  cancellation = controller;
   const handlers = STOP_SIGNALS.map((signal) => ({
     signal,
     handler: () => {
-      stopSignal ??= signal;
+      controller.abort(signal);
     },
   }));
   for (const {
@@ -179,6 +191,8 @@ export async function stoppable<T>(work: () => Promise<T>) {
   try {
     return await work();
   } finally {
+    cancellation = undefined;
+    cleaningUp = false;
     for (const {
       signal,
       handler
@@ -186,7 +200,7 @@ export async function stoppable<T>(work: () => Promise<T>) {
   }
 }
 export function allowCleanupCommands() {
-  stopSignal = undefined;
+  cleaningUp = true;
 }
 
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
