@@ -56,8 +56,9 @@ test('a detached run survives its caller dying and reports progress and its verd
     file,
     run
   } = started(output);
+  const { pid } = run();
   t.after(() => {
-    if (run().status === 'running') f.call('stop');
+    if (running(pid)) process.kill(pid, 'SIGKILL');
   });
   assert.equal(run().status, 'running');
   process.kill(-caller.pid, 'SIGKILL');
