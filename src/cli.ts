@@ -259,7 +259,10 @@ async function stop({ places }: { places: Places }) {
   }) : undefined;
   console.log(ended ? describeRun(ended) : `run: process ${owner.pid} released the checkout`);
 }
-async function detach({ cwd, argv }: {
+async function detach({
+  cwd,
+  argv,
+}: {
   cwd: string;
   argv: string[];
 }) {
