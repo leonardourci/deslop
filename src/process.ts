@@ -21,6 +21,7 @@ export async function execute({
   log,
   timeoutMs = 15 * 60 * 1000,
   timeoutCode = 'COMMAND_TIMEOUT',
+  finishOnStop = false,
 }: {
   command: string;
   args?: string[];
@@ -30,8 +31,14 @@ export async function execute({
   log?: Writable;
   timeoutMs?: number;
   timeoutCode?: string;
+  finishOnStop?: boolean;
 }): Promise<string> {
   return await new Promise((resolve, reject) => {
+    const stopped = stopRequested();
+    if (stopped && !cleaningUp) {
+      reject(new DeslopError('COMMAND_INTERRUPTED', `${command} not started: deslop is stopping (${stopped})`));
+      return;
+    }
     const child = spawn(command, args, {
       cwd,
       env,
@@ -81,8 +88,7 @@ export async function execute({
       });
     };
     const timer = setTimeout(() => terminate('timeout'), timeoutMs);
-    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-    const handlers = signals.map(signal => ({
+    const handlers = finishOnStop || cleaningUp ? [] : STOP_SIGNALS.map(signal => ({
       signal,
       handler: () => terminate(signal)
     }));
@@ -146,16 +152,56 @@ export async function execute({
 
 export async function git({
   cwd,
-  args
+  args,
+  finishOnStop,
 }: {
   cwd: string;
   args: string[];
+  finishOnStop?: boolean;
 }) {
   return await execute({
     cwd,
     command: 'git',
     args,
+    finishOnStop,
   });
 }
 
+let cancellation: AbortController | undefined;
+let cleaningUp = false;
+export function stopRequested() {
+  return cancellation?.signal.reason;
+}
+export function interruptionSignal() {
+  return cancellation?.signal;
+}
+export async function stoppable<T>(work: () => Promise<T>) {
+  const controller = new AbortController();
+  cancellation = controller;
+  const handlers = STOP_SIGNALS.map((signal) => ({
+    signal,
+    handler: () => {
+      controller.abort(signal);
+    },
+  }));
+  for (const {
+    signal,
+    handler
+  } of handlers) process.on(signal, handler);
+  try {
+    return await work();
+  } finally {
+    cancellation = undefined;
+    cleaningUp = false;
+    for (const {
+      signal,
+      handler
+    } of handlers) process.removeListener(signal, handler);
+  }
+}
+export function allowCleanupCommands() {
+  cleaningUp = true;
+}
+
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const KILL_GRACE_MS = 1000;

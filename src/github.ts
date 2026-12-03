@@ -1,5 +1,6 @@
 import { optionalGit } from './git.ts';
-import { execute, git, DeslopError } from './process.ts';
+import { setTimeout as delay } from 'node:timers/promises';
+import { execute, git, DeslopError, interruptionSignal } from './process.ts';
 
 type CheckRun = {
   id: number;
@@ -273,11 +274,17 @@ export async function waitForChecks({
       )
         return checks;
     } catch (error) {
+      if (error.code === 'COMMAND_INTERRUPTED') throw error;
       lastError = error;
     }
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.min(pollMs, Math.max(0, deadline - Date.now()))),
-    );
+    try {
+      await delay(Math.min(pollMs, Math.max(0, deadline - Date.now())), undefined, {
+        signal: interruptionSignal(),
+      });
+    } catch (error) {
+      if (error.code !== 'ABORT_ERR') throw error;
+      throw new DeslopError('COMMAND_INTERRUPTED', 'CI wait interrupted');
+    }
   }
   if (lastError)
     throw new DeslopError(
@@ -344,7 +351,7 @@ export async function readChecks({
   repo?: string;
 }) {
   repo ||= await repository({ cwd });
-  const [runs, statuses] = await Promise.all([
+  const [runs, statuses] = await Promise.allSettled([
     github({
       cwd,
       args: [
@@ -364,9 +371,11 @@ export async function readChecks({
       ],
     }),
   ]);
+  if (runs.status === 'rejected') throw runs.reason;
+  if (statuses.status === 'rejected') throw statuses.reason;
   return checkStates({
-    runs: JSON.parse(runs).flatMap((page) => page.check_runs),
-    statuses: JSON.parse(statuses).flat(),
+    runs: JSON.parse(runs.value).flatMap((page) => page.check_runs),
+    statuses: JSON.parse(statuses.value).flat(),
     names,
   });
 }

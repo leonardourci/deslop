@@ -98,6 +98,10 @@ process.stdin.on('end', () => {
     tryEnv: [process.env.TMPDIR, process.env.GH_CONFIG_DIR, process.env.GIT_CONFIG_KEY_0 + '=' + process.env.GIT_CONFIG_VALUE_0],
   });
   const action = state.actions.shift() || {};
+  if (action.block) {
+    fs.writeFileSync(action.block + '.ready', String(process.pid));
+    while (!fs.existsSync(action.block)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
   if (action.edit) fs.writeFileSync('work.txt', action.edit);
   if (action.newFile) fs.writeFileSync(action.newFile.path, action.newFile.content);
   if (action.files) {

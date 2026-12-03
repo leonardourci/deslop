@@ -68,6 +68,7 @@ async function commandCheck({
       log,
     });
   } catch (error) {
+    if (error.code === 'COMMAND_INTERRUPTED') throw error;
     ok = false;
     log.write(`\n${error.message}`);
   } finally {
@@ -168,6 +169,7 @@ export async function runChecks({
           args: ['run', 'view', run, '--repo', await repository({ cwd }), '--log-failed'],
         });
       } catch (error) {
+        if (error.code === 'COMMAND_INTERRUPTED') throw error;
         output += `Cannot read failed CI logs: ${error.message}`;
       }
     }
