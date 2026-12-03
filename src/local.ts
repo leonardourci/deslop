@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DeslopError } from './process.ts';
 
-function alive({ pid }: { pid: number }) {
+export function alive({ pid }: { pid: number }) {
   if (!Number.isInteger(pid) || pid <= 0) return true;
   try {
     process.kill(pid, 0);
@@ -13,14 +13,36 @@ function alive({ pid }: { pid: number }) {
   }
 }
 
+export function liveOwner({ file }: { file: string }) {
+  let owners: string[];
+  try {
+    owners = readdirSync(file);
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error.code)) return undefined;
+    throw error;
+  }
+  for (const name of owners) {
+    const split = name.indexOf('-');
+    const pid = Number(name.slice(0, split));
+    if (alive({ pid }))
+      return {
+        pid,
+        id: name.slice(split + 1),
+      };
+  }
+  return undefined;
+}
+
 export async function exclusiveRun<T>({
   file,
+  id = randomUUID(),
   work
 }: {
   file: string;
+  id?: string;
   work: () => Promise<T>;
 }) {
-  const owner = `${process.pid}-${randomUUID()}`;
+  const owner = `${process.pid}-${id}`;
   const prepared = `${file}.${owner}`;
   mkdirSync(prepared);
   writeFileSync(join(prepared, owner), '');
