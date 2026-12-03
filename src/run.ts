@@ -366,10 +366,10 @@ export function currentRun({ places }: { places: Places }): {
   if (owner)
     return {
       owner,
-      ...readRun({
+      ...(owner.id && readRun({
         places,
         id: owner.id,
-      }),
+      })),
     };
   return (existsSync(runs) ? readdirSync(runs) : [])
     .map((id) => readRun({

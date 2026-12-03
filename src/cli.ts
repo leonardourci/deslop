@@ -251,12 +251,12 @@ async function stop({ places }: { places: Places }) {
   } catch (error) {
     if (error.code !== 'ESRCH') throw error;
   }
-  while (liveOwner({ file })?.id === owner.id)
+  while (liveOwner({ file })?.name === owner.name)
     await new Promise((resolve) => setTimeout(resolve, STOP_POLL_MS));
-  console.log(describeRun(readRun({
+  console.log(describeRun((owner.id && readRun({
     places,
     id: owner.id,
-  }) ?? {}));
+  })) || {}));
 }
 async function detach({
   cwd,

@@ -13,15 +13,17 @@ function alive({ pid }: { pid: number }) {
 }
 
 function parseOwner(name: string) {
-  const match = /^([1-9]\d*)-([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.exec(name);
+  const match = /^([1-9]\d*)-(.+)$/.exec(name);
   if (!match) return undefined;
   const pid = Number(match[1]);
   if (pid > 0x7fffffff) return undefined;
   return {
     pid,
-    id: match[2],
+    name,
+    id: RUN_ID.test(match[2]) ? match[2] : undefined,
   };
 }
+const RUN_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 export function liveOwner({ file }: { file: string }) {
   let owners: string[];
