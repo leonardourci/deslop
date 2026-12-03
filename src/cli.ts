@@ -8,6 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   CONFIG_FILE,
@@ -20,7 +21,8 @@ import {
   select,
 } from './config.ts';
 import { git, DeslopError } from './process.ts';
-import { run } from './run.ts';
+import { currentRun, run } from './run.ts';
+import { alive } from './local.ts';
 import { dirtyPaths, optionalGit } from './git.ts';
 import { requiredValue } from './prompt.ts';
 import { DEFAULT_SKILLS, canonicalSkill } from './instructions.ts';
@@ -102,7 +104,7 @@ const SHAPE = {
     source: 'file|pr|none',
     pr: 12,
   },
-  verdict: 'passed|failed',
+  verdict: 'passed|failed|stopped',
   head: 'commit',
   checks: [
     {
@@ -227,6 +229,77 @@ function copySkill({
   writeFileSync(target, readFileSync(DEFAULT_SKILLS[name]), { flag: 'wx' });
   console.log(`wrote: ${target}\nnext: edit it and commit; it replaces the shipped ${name}`);
 }
+function describeRun({ places }: { places: Places }) {
+  const {
+    owner,
+    file,
+    run
+  } = currentRun({ places });
+  if (!run) return owner ? `run: starting, process ${owner.pid}` : 'run: none';
+  const state = run.status === 'running' && !owner ? 'died' : run.status;
+  return `run: ${state} at ${run.step}, ${run.id}\nrun file: ${file}`;
+}
+async function stop({ places }: { places: Places }) {
+  const { owner } = currentRun({ places });
+  if (!owner) {
+    console.log('run: none in progress');
+    return;
+  }
+  try {
+    process.kill(owner.pid, 'SIGTERM');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+  while (alive({ pid: owner.pid }))
+    await new Promise((resolve) => setTimeout(resolve, STOP_POLL_MS));
+  console.log(describeRun({ places }));
+}
+async function detach({
+  cwd,
+  argv,
+  reviewer
+}: {
+  cwd: string;
+  argv: string[];
+  reviewer?: string;
+}) {
+  const child = spawn(
+    process.execPath,
+    [
+      ...process.execArgv,
+      process.argv[1],
+      ...argv.filter((arg) => arg !== '--detach'),
+      ...(reviewer ? ['--reviewer', reviewer] : []),
+    ],
+    {
+      cwd,
+      detached: true,
+      env: {
+        ...process.env,
+        DESLOP_DETACHED: '1',
+      },
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    },
+  );
+  const started: {
+    id?: string;
+    file?: string;
+    error?: string;
+    code?: string;
+  } = await new Promise((resolve, reject) => {
+    child.once('message', resolve);
+    child.once('error', reject);
+    child.once('disconnect', () =>
+      reject(new DeslopError('DETACH', 'deslop run exited before starting')),
+    );
+  });
+  if (started.error) throw new DeslopError(started.code, started.error);
+  child.disconnect();
+  child.unref();
+  console.log(
+    `run: ${started.id}\nrun file: ${started.file}\nprogress: deslop status\nstop: deslop stop`,
+  );
+}
 async function status({
   places,
   options
@@ -234,6 +307,7 @@ async function status({
   places: Places;
   options: CliOptions;
 }) {
+  console.log(describeRun({ places }));
   const cwd = places.root,
     head = await git({
       cwd,
@@ -342,7 +416,7 @@ async function main({
   );
   const command = args[0] && !args[0].startsWith('-') ? args.shift() : 'run';
   const options: CliOptions = {};
-  const booleans = ['local', 'publish', 'help', 'version', 'no-pr-template'];
+  const booleans = ['local', 'detach', 'publish', 'help', 'version', 'no-pr-template'];
   const values = [
     'base',
     'intent',
@@ -389,12 +463,12 @@ async function main({
   if (command === 'help') options.help = true;
   if (options.help) {
     console.log(
-      'deslop [run] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop init [--config file | --command name=command --check name] [--no-pr-template]\ndeslop status [--publish]\ndeslop skill copy <name>\ndeslop shape',
+      'deslop [run] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop init [--config file | --command name=command --check name] [--no-pr-template]\ndeslop status [--publish]\ndeslop stop\ndeslop skill copy <name>\ndeslop shape',
     );
     return;
   }
   const runOptions = [
-    'local', 'base', 'intent', 'reviewer', 'reviewerModel', 'reviewerEffort',
+    'local', 'detach', 'base', 'intent', 'reviewer', 'reviewerModel', 'reviewerEffort',
     'agentTimeoutMinutes',
   ];
   const allowed = {
@@ -402,6 +476,7 @@ async function main({
     clean: runOptions,
     init: ['config', 'command', 'check', 'noPrTemplate'],
     status: ['publish'],
+    stop: [],
     skill: [],
     shape: [],
   };
@@ -449,22 +524,46 @@ async function main({
       places,
       options,
     });
+  if (command === 'stop') return await stop({ places });
+  let prompted;
   if (
     !options.reviewer &&
     !loadSettings({ home: places.home }).reviewer &&
     !runningAgent()
   )
-    options.reviewer = await requiredValue({
+    options.reviewer = prompted = await requiredValue({
       flag: '--reviewer',
       question: 'Reviewer',
     });
+  if (options.detach)
+    return await detach({
+      cwd,
+      argv,
+      reviewer: prompted,
+    });
+  options.onStart = announce;
   const result = await run({
     places,
     options,
   });
   if (result.verdict !== 'passed') process.exitCode = 1;
 }
+let announce =
+  process.env.DESLOP_DETACHED && process.send
+    ? (message: object) => {
+        announce = undefined;
+        process.send(message, () => {
+          if (process.connected) process.disconnect();
+        });
+      }
+    : undefined;
+delete process.env.DESLOP_DETACHED;
+const STOP_POLL_MS = 100;
 main().catch((error) => {
+  announce?.({
+    error: error.message,
+    code: error.code || 'ERROR',
+  });
   console.error(error.message);
   if (error.code !== 'DIRTY') console.error(`code: ${error.code || 'ERROR'}`);
   process.exitCode = 1;
