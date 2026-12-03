@@ -13,7 +13,7 @@ function alive({ pid }: { pid: number }) {
 }
 
 function parseOwner(name: string) {
-  const match = /^([1-9]\d*)-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(name);
+  const match = /^([1-9]\d*)-(.+)$/.exec(name);
   if (!match) return undefined;
   const pid = Number(match[1]);
   if (pid > 0x7fffffff) return undefined;
