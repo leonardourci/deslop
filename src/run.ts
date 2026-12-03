@@ -16,7 +16,7 @@ import { join, resolve } from 'node:path';
 import { git, DeslopError, stoppable, stopRequested, allowCleanupCommands } from './process.ts';
 import { loadConfig, loadSettings, select, instructionsFor } from './config.ts';
 import { branchInfo, remoteHead, pushFixes, commitStatus } from './github.ts';
-import { reviewerChoices, reviewPrompt, review, intentSection } from './review.ts';
+import { reviewerChoices, requireReviewer, reviewPrompt, review, intentSection } from './review.ts';
 import { publishSuccess } from './publication.ts';
 import { repoHasTests } from './instructions.ts';
 import { runChecks } from './checks.ts';
@@ -406,8 +406,11 @@ async function performRun({
     override: options.reviewer,
     settings,
   });
-  if (!choices.some((name) => name === 'codex' || name === 'claude' || Object.hasOwn(config.reviewers ?? {}, name)))
-    throw new DeslopError('REVIEWER', `No configured reviewer matches: ${choices.join(', ')}`);
+  requireReviewer({
+    cwd: places.root,
+    choices,
+    config,
+  });
   const intent = readIntent({
     file: options.intent,
     prBody: info.pr?.body,

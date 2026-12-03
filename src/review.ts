@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { delimiter, resolve } from 'node:path';
 import { dirtyPaths, gitState } from './git.ts';
 import { execute, DeslopError } from './process.ts';
 import { codexFilesystem, claudeEdits } from './scope.ts';
@@ -28,6 +29,38 @@ export function reviewerChoices({
       'Cannot detect the running agent; pass --reviewer',
     );
   return Array.isArray(chosen) ? chosen : [chosen];
+}
+export function requireReviewer({
+  cwd,
+  choices,
+  config,
+}: {
+  cwd: string;
+  choices: string[];
+  config: Config;
+}) {
+  const searchPath = (process.env.PATH ?? '/usr/bin:/bin').split(delimiter);
+  for (const provider of choices) {
+    let command: string | undefined;
+    if (provider === 'codex' || provider === 'claude') command = provider;
+    else if (Object.hasOwn(config.reviewers ?? {}, provider))
+      command = config.reviewers?.[provider].command[0];
+    if (!command) continue;
+    const candidates = command.includes('/')
+      ? [resolve(cwd, command)]
+      : searchPath.map((directory) => resolve(cwd, directory, command));
+    for (const file of candidates) {
+      try {
+        if (!statSync(file).isFile()) continue;
+        accessSync(file, constants.X_OK);
+        return;
+      } catch (error) {
+        if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(error.code))
+          throw error;
+      }
+    }
+  }
+  throw new DeslopError('REVIEWER', `No executable reviewer found for: ${choices.join(', ')}`);
 }
 export function modelChoice({
   provider,

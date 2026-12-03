@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fixture } from './fixtures.ts';
 
@@ -144,7 +144,11 @@ test('a detached run that cannot start reports why and leaves no run behind', (t
   const missing = f.call('run', '--detach', '--reviewer', 'missing');
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /missing/);
-  assert.equal(f.call('status').stdout.split('\n')[0], 'run: none');
+  unlinkSync(join(f.bin, 'codex'));
+  const uninstalled = f.call('run', '--detach', '--reviewer', 'codex');
+  assert.notEqual(uninstalled.status, 0);
+  assert.match(uninstalled.stderr, /No executable reviewer found for: codex/);
+  assert.match(f.call('status').stdout, /^run: none$/m);
 
   const missingIntent = f.call('run', '--detach', '--reviewer', 'fixture', '--intent', 'missing-intent.md');
   assert.notEqual(missingIntent.status, 0);
