@@ -352,7 +352,7 @@ export function readRun({
       run: JSON.parse(readFileSync(file, 'utf8')) as LiveRun,
     };
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
     return undefined;
   }
 }
@@ -376,13 +376,13 @@ export function currentRun({ places }: { places: Places }): {
       places,
       id,
     }))
-    .filter(Boolean)
+    .filter((entry) => entry !== undefined)
     .sort((left, right) => left.run.startedAt.localeCompare(right.run.startedAt))
     .at(-1) ?? {};
 }
 function stopOutcome(error) {
   const signal = stopRequested();
-  return signal && error.code !== 'STOPPED'
+  return signal && error.code === 'COMMAND_INTERRUPTED'
     ? new DeslopError('STOPPED', `deslop run stopped by ${signal}`)
     : error;
 }
@@ -428,10 +428,6 @@ async function performRun({
     renameSync(`${file}.tmp`, file);
   };
   write({});
-  options.onStart?.({
-    id,
-    file,
-  });
   try {
     const data = await reviewRun({
       places,
@@ -443,7 +439,13 @@ async function performRun({
       choices,
       info,
       step: (name) => write({ step: name }),
-      claimed: (record) => write({ record }),
+      claimed: (record) => {
+        write({ record });
+        options.onStart?.({
+          id,
+          file,
+        });
+      },
     });
     write({
       status: data.verdict === 'passed' ? 'passed' : 'failed',
@@ -467,7 +469,7 @@ async function reviewRun({
   options,
   id,
   dir,
-  config,
+  config: initialConfig,
   settings,
   choices,
   info,
@@ -486,6 +488,7 @@ async function reviewRun({
   claimed: (record: string) => void;
 }) {
   const cwd = places.root;
+  let config = initialConfig;
   const intent = readIntent({
     file: options.intent,
     prBody: info.pr?.body,
@@ -495,24 +498,6 @@ async function reviewRun({
     cwd,
     args: ['rev-parse', 'HEAD'],
   });
-  let originallyPushed = false,
-    remoteError;
-  try {
-    originallyPushed =
-      (await remoteHead({
-        cwd,
-        branch: info.branch,
-      })) === initialHead;
-  } catch (error) {
-    if (
-      await optionalGit({
-        cwd,
-        args: ['remote', 'get-url', 'origin'],
-      })
-    )
-      remoteError = error.message;
-  }
-  let pushedHead = initialHead;
   const file = claimRecord({
     places,
     branch: info.branch,
@@ -540,8 +525,6 @@ async function reviewRun({
     newFiles: [],
     findings: '',
   };
-  if (remoteError)
-    data.remoteWarning = 'origin unreachable; ran local commands';
   const redHeads = new Set<string>();
   const invalidateVerdict = async ({ head }) => {
     for (const commit of new Set([initialHead, head])) {
@@ -555,7 +538,22 @@ async function reviewRun({
     }
   };
   const save = () => writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+  let pushedHead = initialHead;
   try {
+    let originallyPushed = false;
+    try {
+      originallyPushed =
+        (await remoteHead({
+          cwd,
+          branch: info.branch,
+        })) === initialHead;
+    } catch (error) {
+      if (error.code === 'COMMAND_INTERRUPTED') throw error;
+      if (await optionalGit({
+        cwd,
+        args: ['remote', 'get-url', 'origin'],
+      })) data.remoteWarning = 'origin unreachable; ran local commands';
+    }
     const cleanPaths = options.paths
       ? (
           await git({
@@ -763,7 +761,10 @@ async function reviewRun({
           (await remoteHead({
             cwd,
             branch: info.branch,
-          }).catch(() => null)) !== ciHead
+          }).catch((error) => {
+            if (error.code === 'COMMAND_INTERRUPTED') throw error;
+            return null;
+          })) !== ciHead
         )
           throw new DeslopError(
             'CI_REQUIRED',
@@ -957,10 +958,9 @@ async function reviewRun({
     throw failure;
   } finally {
     allowCleanupCommands();
-    save();
     data.unpushed =
       data.commits.length > 0 &&
-      (await remoteHead({
+      (stopRequested() ? pushedHead : await remoteHead({
         cwd,
         branch: info.branch,
       }).catch(() => null)) !==

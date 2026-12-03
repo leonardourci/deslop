@@ -272,7 +272,7 @@ async function detach({
     [
       ...process.execArgv,
       process.argv[1],
-      ...argv.filter((arg) => arg !== '--detach'),
+      ...argv,
       ...(reviewer ? ['--reviewer', reviewer] : []),
     ],
     {
@@ -298,7 +298,6 @@ async function detach({
     );
   });
   if (started.error) throw new DeslopError(started.code, started.error);
-  if (child.connected) child.disconnect();
   child.unref();
   console.log(
     `run: ${started.id}\nrun file: ${started.file}\nprogress: deslop status\nstop: deslop stop`,
@@ -311,7 +310,7 @@ async function status({
   places: Places;
   options: CliOptions;
 }) {
-  console.log(describeRun(currentRun({ places })));
+  if (!options.publish) console.log(describeRun(currentRun({ places })));
   const cwd = places.root,
     head = await git({
       cwd,
@@ -542,7 +541,11 @@ async function main({
   if (options.detach)
     return await detach({
       cwd,
-      argv,
+      argv: argv.flatMap((arg) => {
+        if (arg === '--detach') return [];
+        if (arg.startsWith('--detach=')) return [arg.slice('--detach='.length)];
+        return [arg];
+      }),
       reviewer: prompted,
     });
   options.onStart = announce;
@@ -556,6 +559,7 @@ let announce =
   process.env.DESLOP_DETACHED && process.send
     ? (message: object) => {
         announce = undefined;
+        if (!process.connected) return;
         process.send(message, () => {
           if (process.connected) process.disconnect();
         });

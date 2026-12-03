@@ -51,18 +51,25 @@ test('a detached run survives its caller dying and reports progress and its verd
   });
   let output = '';
   caller.stdout.on('data', (chunk) => (output += chunk));
-  await until(() => output.includes('caller done'));
+  await until(() => {
+    assert.equal(caller.exitCode, null, output);
+    assert.equal(caller.signalCode, null, output);
+    return output.includes('caller done');
+  });
   const {
     file,
     run
   } = started(output);
   const { pid } = run();
   t.after(() => {
-    if (running(pid)) process.kill(pid, 'SIGKILL');
+    if (running(pid)) process.kill(pid, 'SIGTERM');
   });
   assert.equal(run().status, 'running');
   process.kill(-caller.pid, 'SIGKILL');
-  await until(() => existsSync(`${gate}.ready`));
+  await until(() => {
+    assert.equal(run().status, 'running', JSON.stringify(run()));
+    return existsSync(`${gate}.ready`);
+  });
   assert.equal(run().step, 'review');
   const competing = f.call('run', '--detach', '--reviewer', 'fixture');
   assert.notEqual(competing.status, 0);
@@ -95,9 +102,12 @@ setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
   const { run } = started(detached.stdout);
   const { pid } = run();
   t.after(() => {
-    if (running(pid)) process.kill(pid, 'SIGKILL');
+    if (running(pid)) process.kill(pid, 'SIGTERM');
   });
-  await until(() => existsSync(`${gate}.ready`));
+  await until(() => {
+    assert.equal(run().status, 'running', JSON.stringify(run()));
+    return existsSync(`${gate}.ready`);
+  });
   const check = Number(readFileSync(`${gate}.ready`, 'utf8'));
   assert.equal(run().step, 'checks');
   const stopped = f.call('stop');
@@ -121,9 +131,13 @@ test('a detached run that cannot start reports why and leaves no run behind', (t
   assert.match(missing.stderr, /missing/);
   assert.equal(f.call('status').stdout.split('\n')[0], 'run: none');
 
+  const missingIntent = f.call('run', '--detach', '--reviewer', 'fixture', '--intent', 'missing-intent.md');
+  assert.notEqual(missingIntent.status, 0);
+  assert.match(missingIntent.stderr, /Cannot read --intent file/);
+
   writeFileSync(join(f.root, 'untracked'), 'dirty');
   const result = f.call('run', '--detach', '--reviewer', 'fixture');
   assert.notEqual(result.status, 0);
   assert.equal(result.stderr.trim(), 'commit or stash your changes first');
-  assert.equal(f.call('status').stdout.split('\n')[0], 'run: none');
+  assert.match(f.call('status').stdout, /^run: failed at starting,/);
 });
