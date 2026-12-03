@@ -73,6 +73,24 @@ export type RunOptions = {
   reviewerModel?: string;
   reviewerEffort?: string;
   agentTimeoutMinutes?: number;
+  detach?: boolean;
+  onStart?: (started: {
+    id: string;
+    file: string;
+  }) => void;
+};
+export type LiveRun = {
+  id: string;
+  pid: number;
+  status: 'running' | 'passed' | 'failed' | 'stopped';
+  step: string;
+  startedAt: string;
+  updatedAt: string;
+  record?: string;
+  error?: {
+    code: string;
+    message: string;
+  };
 };
 export type Failure = {
   test: string;

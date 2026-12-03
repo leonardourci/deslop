@@ -4,14 +4,16 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { git, DeslopError } from './process.ts';
+import { git, DeslopError, stoppable, stopRequested, allowCleanupCommands } from './process.ts';
 import { loadConfig, loadSettings, select, instructionsFor } from './config.ts';
 import { branchInfo, remoteHead, pushFixes, commitStatus } from './github.ts';
 import { reviewerChoices, reviewPrompt, review, intentSection } from './review.ts';
@@ -19,7 +21,7 @@ import { publishSuccess } from './publication.ts';
 import { repoHasTests } from './instructions.ts';
 import { runChecks } from './checks.ts';
 import { dirtyPaths, optionalGit, gitState } from './git.ts';
-import { exclusiveRun } from './local.ts';
+import { exclusiveRun, liveOwner } from './local.ts';
 import {
   reviewScope,
   assertInstructionScope,
@@ -29,7 +31,7 @@ import {
 import { editorContract } from './editor-contract.ts';
 import { reviewedComments } from './comments.ts';
 import { tryOverride, tryPlan, tryPrompt } from './try.ts';
-import type { Config, Places, RunData, RunOptions, Selection, Session, Settings } from './types.ts';
+import type { Config, LiveRun, Places, RunData, RunOptions, Selection, Session, Settings } from './types.ts';
 
 async function cleanTree({ cwd }: { cwd: string }) {
   if ((await dirtyPaths({ cwd })).length)
@@ -85,6 +87,7 @@ async function agentEdits({
   paths,
   file,
   save,
+  step,
   tryDir,
 }: {
   places: Places;
@@ -101,6 +104,7 @@ async function agentEdits({
   paths?: string[];
   file: string;
   save: () => void;
+  step: (name: string) => void;
   tryDir?: string;
 }) {
   const before = await gitState({ cwd: places.root });
@@ -117,6 +121,7 @@ async function agentEdits({
   writeFileSync(file, data.findings);
   const call =
     typeof turn === 'string' ? turn : turn > 0 ? `check-fix ${turn}` : data.mode === 'clean' ? 'clean' : 'review';
+  step(call);
   let result, failure;
   try {
     result = await review({
@@ -319,24 +324,126 @@ export async function run({
   options: RunOptions;
 }) {
   await cleanTree({ cwd: places.root });
+  const id = randomUUID();
   return await exclusiveRun({
     file: places.lock,
+    id,
     work: async () =>
-      await performRun({
-        places,
-        options,
-      }),
+      await stoppable(async () =>
+        await performRun({
+          places,
+          options,
+          id,
+        }),
+      ),
   });
+}
+export function currentRun({ places }: { places: Places }): {
+  owner?: ReturnType<typeof liveOwner>;
+  file?: string;
+  run?: LiveRun;
+} {
+  const runs = join(places.root, '.deslop', 'runs');
+  const read = (id: string) => {
+    const file = join(runs, id, 'run.json');
+    return existsSync(file)
+      ? {
+          file,
+          run: JSON.parse(readFileSync(file, 'utf8')) as LiveRun,
+        }
+      : undefined;
+  };
+  const owner = liveOwner({ file: places.lock });
+  if (owner)
+    return {
+      owner,
+      ...read(owner.id),
+    };
+  return (existsSync(runs) ? readdirSync(runs) : [])
+    .map(read)
+    .filter(Boolean)
+    .sort((left, right) => left.run.startedAt.localeCompare(right.run.startedAt))
+    .at(-1) ?? {};
+}
+function stopOutcome(error) {
+  const signal = stopRequested();
+  return signal && error.code !== 'STOPPED'
+    ? new DeslopError('STOPPED', `deslop run stopped by ${signal}`)
+    : error;
 }
 async function performRun({
   places,
-  options
+  options,
+  id
 }: {
   places: Places;
   options: RunOptions;
+  id: string;
+}) {
+  await cleanTree({ cwd: places.root });
+  const root = join(places.root, '.deslop'),
+    dir = join(root, 'runs', id),
+    file = join(dir, 'run.json');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(root, '.gitignore'), '*\n');
+  const now = new Date().toISOString();
+  const live: LiveRun = {
+    id,
+    pid: process.pid,
+    status: 'running',
+    step: 'starting',
+    startedAt: now,
+    updatedAt: now,
+  };
+  const write = (change: Partial<LiveRun>) => {
+    Object.assign(live, change, { updatedAt: new Date().toISOString() });
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(live, null, 2)}\n`);
+    renameSync(`${file}.tmp`, file);
+  };
+  write({});
+  options.onStart?.({
+    id,
+    file,
+  });
+  try {
+    const data = await reviewRun({
+      places,
+      options,
+      id,
+      dir,
+      step: (name) => write({ step: name }),
+      claimed: (record) => write({ record }),
+    });
+    write({ status: data.verdict === 'passed' ? 'passed' : 'failed' });
+    return data;
+  } catch (error) {
+    const failure = stopOutcome(error);
+    write({
+      status: failure.code === 'STOPPED' ? 'stopped' : 'failed',
+      error: {
+        code: failure.code || 'ERROR',
+        message: failure.message,
+      },
+    });
+    throw failure;
+  }
+}
+async function reviewRun({
+  places,
+  options,
+  id,
+  dir,
+  step,
+  claimed
+}: {
+  places: Places;
+  options: RunOptions;
+  id: string;
+  dir: string;
+  step: (name: string) => void;
+  claimed: (record: string) => void;
 }) {
   const cwd = places.root;
-  await cleanTree({ cwd });
   const info = await branchInfo({
     cwd,
     override: options.base,
@@ -374,18 +481,14 @@ async function performRun({
       remoteError = error.message;
   }
   let pushedHead = initialHead;
-  const runId = randomUUID(),
-    root = join(cwd, '.deslop'),
-    dir = join(root, 'runs', runId);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(root, '.gitignore'), '*\n');
   const file = claimRecord({
     places,
     branch: info.branch,
     pr: info.pr?.number,
   });
+  claimed(file);
   const data: RunData = {
-    id: runId,
+    id,
     date: new Date().toISOString(),
     repo: cwd,
     branch: info.branch,
@@ -496,6 +599,7 @@ async function performRun({
       paths: cleanPaths,
       file,
       save,
+      step,
     });
     await commitEdits({
       cwd,
@@ -543,6 +647,7 @@ async function performRun({
           );
       };
       const checkSequence = async () => {
+        step('checks');
         const checks = await runChecks({
           cwd,
           dir,
@@ -613,6 +718,7 @@ async function performRun({
         : currentSelection.requiredChecks;
       if (checks.every((check) => check.ok) && ciNames.length) {
         const ciHead = data.head;
+        step('ci');
         if (ci && ciHead !== pushedHead) {
           await pushFixes({
             cwd,
@@ -669,6 +775,7 @@ async function performRun({
             paths: cleanPaths,
             file,
             save,
+            step,
           },
           intent,
           override,
@@ -735,6 +842,7 @@ async function performRun({
         paths: cleanPaths,
         file,
         save,
+        step,
       });
       assertNoProofEdits({
         edited: await dirtyPaths({ cwd }),
@@ -760,6 +868,7 @@ async function performRun({
     });
     if (data.head !== checkedHead)
       throw new DeslopError('HEAD_CHANGED', 'HEAD moved after checks');
+    step('proof');
     data.verdict = 'passed';
     const marker = {
       version: 1,
@@ -799,20 +908,22 @@ async function performRun({
         }),
       );
     } catch (error) {
-      if (!['COMMAND', 'COMMAND_TIMEOUT', 'ENOENT'].includes(error.code))
+      if (!['COMMAND', 'COMMAND_TIMEOUT', 'COMMAND_INTERRUPTED', 'ENOENT'].includes(error.code))
         throw error;
       data.published = false;
       data.publicationError = error.message;
     }
     return data;
   } catch (error) {
-    data.verdict = 'failed';
+    const failure = stopOutcome(error);
+    data.verdict = failure.code === 'STOPPED' ? 'stopped' : 'failed';
     data.error = {
-      code: error.code || 'ERROR',
-      message: error.message,
+      code: failure.code || 'ERROR',
+      message: failure.message,
     };
-    throw error;
+    throw failure;
   } finally {
+    allowCleanupCommands();
     data.unpushed =
       data.commits.length > 0 &&
       (await remoteHead({
