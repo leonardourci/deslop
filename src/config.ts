@@ -378,8 +378,8 @@ export async function loadConfig({
   places: Places;
   env?: NodeJS.ProcessEnv;
 }) {
-  const file = join(places.root, CONFIG_FILE);
-  if (!existsSync(file)) fail('No config; run deslop init');
+  const file = [join(places.root, CONFIG_FILE), join(places.repoHome, 'config.json')].find((path) => existsSync(path));
+  if (!file) fail('No config; run deslop init');
   const config = validateConfig({
     root: places.root,
     config: readJson({ path: file }),

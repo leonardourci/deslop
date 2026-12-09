@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { fixture } from './fixtures.ts';
+import { tryOverride } from '../src/try.ts';
 function passed(result) {
   assert.equal(result.status, 0, result.stdout + result.stderr);
 }
@@ -863,17 +864,23 @@ test('init creates repo config without a workflow and shape works outside a repo
   const f = fixture(t);
   rmSync(join(f.root, 'deslop.config.json'));
   f.commit();
-  failed(f.call('init', '--machine'), 'USAGE');
-  failed(f.call('init'), 'USAGE');
+  const missing = f.call('init');
+  failed(missing, 'USAGE');
+  assert.match(missing.stderr, /Missing --command; pass --command tests="npm test"/);
+  failed(f.call('init', '--command', 'npm test'), 'USAGE');
   passed(f.call('init', '--command', 'tests=npm test', '--check', 'Tests'));
   assert.equal(existsSync(join(f.root, '.github/workflows')), false);
   const template = join(f.root, '.github', 'pull_request_template.md');
+  const written = readFileSync(template, 'utf8');
+  assert.match(written, /^<!--\nHow to write this:/);
   assert.deepEqual(
-    readFileSync(template, 'utf8').match(/^## .+/gm),
-    ['## What was asked', '## What changed', '## How it was checked', '## How to try this'],
+    written.match(/^#{2,3} .+/gm),
+    ['## What and why', '## How to try it', '## Evidence', '## Where to focus', '### Intent', '### Intentional slop'],
   );
-  assert.match(readFileSync(template, 'utf8'), /<details>\n<summary>Intentional slop<\/summary>/);
-  failed(f.call('init'), 'CONFIG');
+  assert.match(written, /<details>\n<summary>deslop \(for agents\)<\/summary>/);
+  assert.match(written, /<!-- deslop:begin -->\n<!-- deslop:end -->/);
+  assert.equal(tryOverride({ intent: written }).mode, undefined);
+  failed(f.call('init', '--command', 'tests=npm test'), 'CONFIG');
   const reinit = (...args) => {
     rmSync(join(f.root, 'deslop.config.json'));
     passed(f.call('init', '--command', 'tests=npm test', '--check', 'Tests', ...args));
@@ -890,17 +897,17 @@ test('init creates repo config without a workflow and shape works outside a repo
   const merged = readFileSync(existing, 'utf8');
   assert.ok(merged.startsWith(repoTemplate));
   assert.equal(merged.match(/## What changed/g).length, 1);
-  assert.match(merged, /## What was asked/);
-  assert.match(merged, /## How it was checked/);
-  assert.match(merged, /## How to try this/);
-  assert.match(merged, /<summary>Intentional slop<\/summary>/);
+  assert.match(merged, /## What and why/);
+  assert.match(merged, /## Evidence/);
+  assert.match(merged, /## How to try it/);
+  assert.match(merged, /<summary>deslop \(for agents\)<\/summary>/);
   reinit();
   assert.equal(readFileSync(existing, 'utf8'), merged);
   const alternatives = join(f.root, '.github', 'PULL_REQUEST_TEMPLATE');
   mkdirSync(alternatives);
   writeFileSync(join(alternatives, 'fix.md'), '## Bug details\n');
   reinit();
-  assert.match(readFileSync(join(alternatives, 'fix.md'), 'utf8'), /^## Bug details\n[\s\S]*<summary>Intentional slop/);
+  assert.match(readFileSync(join(alternatives, 'fix.md'), 'utf8'), /^## Bug details\n[\s\S]*<summary>deslop \(for agents\)/);
   rmSync(alternatives, { recursive: true });
   rmSync(join(f.root, 'docs'), { recursive: true });
   writeFileSync(join(f.root, 'docs'), 'a file, not a folder');

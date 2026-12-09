@@ -24,7 +24,7 @@ import { git, DeslopError } from './process.ts';
 import { currentRun, readRun, run } from './run.ts';
 import { liveOwner } from './local.ts';
 import { dirtyPaths, optionalGit } from './git.ts';
-import { requiredValue } from './prompt.ts';
+import { initAnswers, requiredValue } from './prompt.ts';
 import { DEFAULT_SKILLS, canonicalSkill } from './instructions.ts';
 import { runningAgent } from './review.ts';
 import { branchInfo } from './github.ts';
@@ -39,29 +39,45 @@ type CliOptions = RunOptions & {
   command?: string[];
   check?: string[];
   noPrTemplate?: boolean;
+  machine?: boolean;
+  reReview?: boolean;
 };
+const PR_GUIDE = `<!--
+How to write this:
+- The top four sections are for humans: 1-3 short lines each, plain words.
+- Evidence uses one standard per line: what you ran or opened -> what you saw.
+- Agents read the folded deslop section.
+- No filler, no em dashes, no restating the diff.
+-->
+`;
 const PR_SECTIONS = [
   {
-    name: 'What was asked',
-    body: '## What was asked\n\n<!-- State the intent and why it matters. -->\n',
+    names: ['What and why'],
+    body: '## What and why\n\n<!-- e.g. Merging main no longer reruns the full review, so PRs reach green faster. -->\n',
   },
   {
-    name: 'What changed',
-    body: '## What changed\n'
+    names: ['How to try it', 'How to try this'],
+    body: '## How to try it\n\n<!-- A line "Try: none", "Try: code" or "Try: ui" overrides the repository default for this PR.\ne.g. Merge main into a reviewed PR, run deslop, see "review: reused".\nUI: open /settings, toggle Dark, reload, see it stay on. -->\n',
   },
   {
-    name: 'How it was checked',
-    body: '## How it was checked\n'
+    names: ['Evidence'],
+    body: '## Evidence\n\n<!-- One line per claim: ran/opened -> saw.\ne.g. deslop on PR #571 -> "review: reused", 0 agent calls.\nUI: a screenshot, or a short recording when behavior changes, before -> after.\nBoth the author and deslop add lines; deslop marks its own "(deslop try)". -->\n',
   },
   {
-    name: 'How to try this',
-    body: '## How to try this\n\n<!-- Optional. A first line Try: none, Try: code or Try: ui overrides the repository default for this PR. Then say what to exercise and with which inputs. -->\n',
-  },
-  {
-    name: 'Intentional slop',
-    body: '<details>\n<summary>Intentional slop</summary>\n\n<!-- One item per line: file, what is kept, and why. -->\n\n</details>\n',
+    names: ['Where to focus'],
+    body: '## Where to focus\n\nRead closely:\n<!-- e.g. src/run.ts: the reuse check. -->\n\nSafe to skim:\n<!-- e.g. 40 renamed files, lockfile, generated types, formatting only. -->\n',
   },
 ];
+function deslopSection({ intentionalSlop }: { intentionalSlop: boolean }) {
+  return [
+    '<details>\n<summary>deslop (for agents)</summary>\n',
+    '### Intent\n\n<!-- e.g. Keep proof across main merges; rerun local checks and CI. -->\n',
+    intentionalSlop ? '' : '### Intentional slop\n\n<!-- One item per line: file, what is kept, and why. -->\n',
+    '<!-- deslop:begin -->\n<!-- deslop:end -->\n\n</details>\n',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
 function prTemplates({ root }: { root: string }) {
   const templates: string[] = [];
   function collect(directory: string, nested = false) {
@@ -87,9 +103,11 @@ function mergePrSections(text: string) {
     ...[...text.matchAll(/^\s*#{1,6}\s+(.+?)\s*#*\s*$/gm)].map((match) => match[1].toLowerCase()),
     ...[...text.matchAll(/<summary>\s*(.*?)\s*<\/summary>/gi)].map((match) => match[1].toLowerCase()),
   ]);
-  const missing = PR_SECTIONS.filter(({ name }) => !sections.has(name.toLowerCase()));
+  const missing = PR_SECTIONS.filter(({ names }) => !names.some((name) => sections.has(name.toLowerCase()))).map(({ body }) => body);
+  if (!sections.has('deslop (for agents)'))
+    missing.push(deslopSection({ intentionalSlop: sections.has('intentional slop') }));
   if (!missing.length) return text;
-  return `${text}${text ? '\n\n' : ''}${missing.map(({ body }) => body).join('\n')}`;
+  return `${text ? `${text.trimEnd()}\n\n` : `${PR_GUIDE}\n`}${missing.join('\n')}`;
 }
 
 const SHAPE = {
@@ -167,28 +185,20 @@ async function init({
   places: Places;
   options: CliOptions;
 }) {
-  const target = join(places.root, CONFIG_FILE);
-  if (existsSync(target))
-    throw new DeslopError('CONFIG', 'Config already exists');
-  if (!options.config) {
-    options.command = options.command || [
-      await requiredValue({
-        flag: '--command tests="npm test"',
-        question: 'Test command (name=command)',
-      }),
-    ];
-    options.check = options.check || [
-      await requiredValue({
-        flag: '--check "Tests"',
-        question: 'CI check name',
-      }),
-    ];
+  const repoConfig = join(places.root, CONFIG_FILE);
+  const machineConfig = join(places.repoHome, 'config.json');
+  for (const file of [repoConfig, machineConfig])
+    if (existsSync(file)) throw new DeslopError('CONFIG', `Config already exists: ${file}`);
+  if (!options.config && !options.command) {
+    if (!process.stdin.isTTY)
+      throw new DeslopError('USAGE', 'Missing --command; pass --command tests="npm test" (repeat it for each command; --check "CI name" is optional)');
+    Object.assign(options, await initAnswers({}));
   }
   const commands = Object.fromEntries(
     (options.command || []).map((value) => {
       const split = value.indexOf('=');
       if (split <= 0 || !value.slice(split + 1).trim())
-        throw new DeslopError('USAGE', 'Use --command name="shell command"');
+        throw new DeslopError('USAGE', `Use --command name="shell command", not ${JSON.stringify(value)}`);
       return [value.slice(0, split), value.slice(split + 1)];
     }),
   );
@@ -208,7 +218,7 @@ async function init({
             name: 'code',
             match: ['**'],
             commands: Object.keys(commands),
-            checks: options.check,
+            checks: options.check ?? [],
           },
         ],
         checkFixAttempts: 1,
@@ -217,7 +227,8 @@ async function init({
     config,
     root: places.root,
   });
-  const templates = options.noPrTemplate ? [] : prTemplates({ root: places.root });
+  const target = options.machine ? machineConfig : repoConfig;
+  const templates = options.noPrTemplate || options.machine ? [] : prTemplates({ root: places.root });
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
   console.log(`wrote: ${target}`);
@@ -230,8 +241,12 @@ async function init({
     console.log(`wrote: ${template}`);
   }
   console.log(
-    'next: configure commands and kinds, then commit before running deslop',
+    options.machine
+      ? 'next: this config stays on this machine; commit your work, then run deslop'
+      : 'next: review commands and kinds, commit the config, then run deslop',
   );
+  if (!config.kinds.some((kind) => kind.checks.length))
+    console.log('checks: none, so proof stays a local git note with no GitHub status and no CI wait');
 }
 function copySkill({
   places,

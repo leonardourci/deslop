@@ -1416,7 +1416,7 @@ function printSummary({
   if (data.outsideLines?.length) console.log(`outside PR lines: ${data.outsideLines.join(', ')}`);
   console.log(costLine({ cost: data.cost }));
   console.log(
-    `commits: ${data.commits.join(', ') || 'none'}${data.unpushed ? ' (local, not pushed)' : ''}\ndetails: ${path}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)`,
+    `commits: ${data.commits.join(', ') || 'none'}${data.unpushed ? ' (local, not pushed)' : ''}\ndetails: ${path}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)\nagents: run deslop help`,
   );
 }
 
