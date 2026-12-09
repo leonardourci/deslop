@@ -29,8 +29,10 @@ function history(t: TestContext, tag?: string) {
 
 const cases: [string, string[], string, string][] = [
   ['feat only', ['feat: add', 'feat(cli): add more'], '0.2.0', '1.5.0'],
+  ['scoped feat', ['feat(cli): add more'], '0.2.0', '1.5.0'],
   ['fix only', ['fix: repair', 'ci: tune', 'feature: not a type', 'docs: explain feat: and BREAKING CHANGE: markers'], '0.1.10', '1.4.8'],
   ['breaking bang', ['refactor(config)!: drop a key'], '0.2.0', '2.0.0'],
+  ['unscoped breaking bang', ['fix!: drop a key'], '0.2.0', '2.0.0'],
   ['breaking footer', ['fix: rename\n\nBREAKING CHANGE: the flag is gone'], '0.2.0', '2.0.0'],
   ['hyphenated breaking footer', ['chore: bump\n\nBREAKING-CHANGE: needs Node 24'], '0.2.0', '2.0.0'],
   ['no commits since the tag', [], '0.1.10', '1.4.8'],

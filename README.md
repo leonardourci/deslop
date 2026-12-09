@@ -18,7 +18,7 @@ Apache-2.0 licensed.
 ## Pinned or always latest
 
 Each passing push to `main` publishes `deslop.tgz` under a new version tag.
-The packed package uses that version, so `deslop --version` matches the release. Releases queue in one workflow concurrency group, without canceling older pushes. It tags the pushed commit without committing version changes back to `main`.
+The packed package uses that version, so `deslop --version` matches the release. Releases queue in one workflow concurrency group, without canceling older pushes. The workflow tags the pushed commit without committing version changes back to `main`.
 The version follows the [Conventional Commits](https://www.conventionalcommits.org/) since the highest existing `vX.Y.Z` tag, including every commit a merge brings in. With no such tag, the whole history counts and the bump starts from the version in `package.json`.
 
 | Commits since the last tag | Below 1.0 | From 1.0 on |
