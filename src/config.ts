@@ -80,6 +80,8 @@ export function validateConfig({
     'publishLocal',
     'fallbackLint',
     'tryNotes',
+    'reReview',
+    'prBody',
   ];
   if (!object(config) || Object.keys(config).some((key) => !keys.includes(key)))
     fail('Config contains unsupported settings');
@@ -105,6 +107,10 @@ export function validateConfig({
     typeof config.fallbackLint !== 'boolean'
   )
     fail('fallbackLint must be boolean');
+  if (config.reReview !== undefined && typeof config.reReview !== 'boolean')
+    fail('reReview must be boolean');
+  if (config.prBody !== undefined && !['suggest', 'apply', 'off'].includes(config.prBody))
+    fail('prBody must be suggest, apply or off');
   if (
     config.tryNotes !== undefined &&
     !(typeof config.tryNotes === 'string' && config.tryNotes.trim())
@@ -378,8 +384,8 @@ export async function loadConfig({
   places: Places;
   env?: NodeJS.ProcessEnv;
 }) {
-  const file = join(places.root, CONFIG_FILE);
-  if (!existsSync(file)) fail('No config; run deslop init');
+  const file = [join(places.root, CONFIG_FILE), join(places.repoHome, 'config.json')].find((path) => existsSync(path));
+  if (!file) fail('No config; run deslop init');
   const config = validateConfig({
     root: places.root,
     config: readJson({ path: file }),

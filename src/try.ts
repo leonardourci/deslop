@@ -6,29 +6,45 @@ export const TRY_MODES: TryMode[] = ['none', 'code', 'ui'];
 
 export function tryOverride({ intent }: { intent?: string }) {
   const lines = (intent ?? '').replace(/<!--[\s\S]*?-->/g, '').split('\n');
-  const start = lines.findIndex((line) => /^#{1,6}\s+how to try this\s*#*\s*$/i.test(line));
-  if (start < 0) return {};
-  const level = lines[start].match(/^#+/)[0].length;
-  const sectionEnd = new RegExp(`^(#{1,${level}}\\s|<details)`);
-  const section: string[] = [];
-  let fenced = false;
-  for (const line of lines.slice(start + 1)) {
-    if (!fenced && sectionEnd.test(line)) break;
-    if (/^\s*(`{3,}|~{3,})/.test(line)) fenced = !fenced;
-    section.push(line);
+  const start = lines.findIndex((line) => /^#{1,6}\s+how to try (this|it)\s*#*\s*$/i.test(line));
+  const section: number[] = [];
+  if (start >= 0) {
+    const level = lines[start].match(/^#+/)[0].length;
+    const sectionEnd = new RegExp(`^#{1,${level}}\\s`);
+    let fenced = false;
+    for (let index = start + 1; index < lines.length; index++) {
+      if (!fenced && sectionEnd.test(lines[index])) break;
+      if (/^\s*(`{3,}|~{3,})/.test(lines[index])) fenced = !fenced;
+      section.push(index);
+    }
   }
-  const text = section.join('\n').trim();
-  const [first, ...others] = text.split('\n');
-  const line = first.replace(/[*_`]/g, '').match(/^\s*(?:-\s+)?try:\s*(.*?)\s*$/i);
-  const mode = line?.[1].toLowerCase() as TryMode | undefined;
-  if (line && !TRY_MODES.includes(mode))
-    throw new DeslopError(
-      'USAGE',
-      `How to try this: use Try: none, code or ui, not "${line[1]}"`,
-    );
+  let mode: TryMode | undefined;
+  let modeLine = -1;
+  for (const [index, line] of lines.entries()) {
+    const match = line.replace(/[*_`]/g, '').match(/^\s*(?:-\s+)?try:\s*(.*?)\s*$/i);
+    if (!match) continue;
+    const value = match[1].toLowerCase() as TryMode;
+    if (TRY_MODES.includes(value)) {
+      if (modeLine === -1) {
+        mode = value;
+        modeLine = index;
+      }
+      continue;
+    }
+    if (section.includes(index))
+      throw new DeslopError(
+        'USAGE',
+        `How to try it: use Try: none, code or ui, not "${match[1]}"`,
+      );
+  }
+  const guidance = section
+    .filter((index) => index !== modeLine)
+    .map((index) => lines[index])
+    .join('\n')
+    .trim();
   return {
     mode,
-    guidance: (line ? others.join('\n') : text).trim() || undefined,
+    guidance: guidance || undefined,
   };
 }
 

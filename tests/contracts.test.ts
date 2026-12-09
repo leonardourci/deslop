@@ -426,6 +426,27 @@ test('a How to try this section overrides the highest kind try mode and carries 
     '```sh\n# start the app\nnode app.cjs\n```\nThen search.',
   );
   assert.throws(() => tryOverride({ intent: '## How to try this\nTry: open settings' }), /use Try: none, code or ui/);
+  assert.throws(
+    () => tryOverride({ intent: 'Try: code\n## How to try it\nTry: browser' }),
+    /use Try: none, code or ui/,
+  );
+  const template = '## How to try it\n\n<!-- A line "Try: none", "Try: code" or "Try: ui" overrides the default.\nTry: none -->\nOpen settings.\n\n## Evidence\n\n<details>\n<summary>deslop (for agents)</summary>\n\n### Intent\n\nTry: ui\n\n</details>';
+  assert.deepEqual(tryOverride({ intent: template }), {
+    mode: 'ui',
+    guidance: 'Open settings.',
+  });
+  assert.deepEqual(tryOverride({ intent: template.replace('\nTry: ui\n', '\n') }), {
+    mode: undefined,
+    guidance: 'Open settings.',
+  });
+  assert.equal(
+    tryOverride({ intent: '## How to try it\nOpen the menu.\n<details>\n<summary>Steps</summary>\nClick Export.\n</details>\n## Next' }).guidance,
+    'Open the menu.\n<details>\n<summary>Steps</summary>\nClick Export.\n</details>',
+  );
+  assert.deepEqual(tryOverride({ intent: 'Try: the new button, it is great.\n## How to try it\nClick it.' }), {
+    mode: undefined,
+    guidance: 'Click it.',
+  });
 });
 
 

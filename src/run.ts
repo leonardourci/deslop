@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { git, DeslopError, stoppable, stopRequested, allowCleanupCommands } from './process.ts';
 import { loadConfig, loadSettings, select, instructionsFor } from './config.ts';
-import { branchInfo, remoteHead, pushFixes, commitStatus } from './github.ts';
+import { branchInfo, remoteHead, pushFixes, commitStatus, github, repository } from './github.ts';
+import { PR_BODY_PROMPT, PR_TRY_PROMPT, suggestedBody } from './pr-body.ts';
 import { reviewerChoices, requireReviewer, reviewPrompt, review, intentSection, skillsByPath } from './review.ts';
 import { publishSuccess } from './publication.ts';
 import { repoHasTests } from './instructions.ts';
@@ -569,7 +570,10 @@ async function tryChange({
         scratch: tryDir,
         unfixedFile,
         findingsFile: turn.file,
-      })}`,
+      })}${suggestsPrBody({
+        data,
+        config: turn.config,
+      }) ? `\n\n${PR_TRY_PROMPT}` : ''}`,
     });
     if (existsSync(unfixedFile)) unfixed = readFileSync(unfixedFile, 'utf8').trim();
   } finally {
@@ -941,6 +945,12 @@ async function reviewRun({
           base: info.base,
           head: initialHead,
         });
+    const skills = skillsByPath({
+      selection: {
+        ...selection,
+        instructions: selection.instructions.filter((name) => config.instructions?.[name] !== false),
+      },
+    });
     let session: Session | undefined;
     if (options.answer) {
       const proven = reused?.reusedFrom === initialHead;
@@ -1023,7 +1033,7 @@ async function reviewRun({
         config,
         settings,
         choices,
-        prompt: reviewPrompt({
+        prompt: `${reviewPrompt({
           intent,
           comments: reviewedComments({
             cwd,
@@ -1031,12 +1041,7 @@ async function reviewRun({
             files,
           }),
           questions: questionsPrompt({ book: questions.book }),
-          skills: skillsByPath({
-            selection: {
-              ...selection,
-              instructions: selection.instructions.filter((name) => config.instructions?.[name] !== false),
-            },
-          }),
+          skills,
           target,
           findingsFile: file,
           instructions: instructionsFor({
@@ -1044,7 +1049,10 @@ async function reviewRun({
             config,
             selection,
           }),
-        }),
+        })}${suggestsPrBody({
+          data,
+          config,
+        }) ? `\n\n${PR_BODY_PROMPT}` : ''}`,
         data,
         dir,
         turn: 0,
@@ -1056,11 +1064,58 @@ async function reviewRun({
         questions,
       });
     }
-    await commitEdits({
+    const reviewEdited = await commitEdits({
       cwd,
       message: 'deslop: fix review findings',
       data,
     });
+    if (reviewEdited && !reused && !cleanPaths && (options.reReview || config.reReview)) {
+      const files = await fileDiffs({
+        cwd,
+        base: info.base,
+        head: 'HEAD',
+      });
+      session = await agentEdits({
+        places,
+        options,
+        config,
+        settings,
+        choices,
+        prompt: `${reviewPrompt({
+          intent,
+          comments: reviewedComments({
+            cwd,
+            paths: initialPaths,
+            files,
+          }),
+          questions: questionsPrompt({ book: questions.book }),
+          skills,
+          target: branchTarget({
+            cwd,
+            files,
+          }),
+          findingsFile: file,
+          instructions: instructionsFor({
+            root: cwd,
+            config,
+            selection,
+          }),
+        })}\n\nThis is a second review. A first review already made the fixes and asked the questions its findings describe. Review the branch as it is now, including those fixes, and add only new findings.`,
+        data,
+        dir,
+        turn: 're-review',
+        base: info.base,
+        file,
+        save,
+        step,
+        questions,
+      });
+      await commitEdits({
+        cwd,
+        message: 'deslop: fix re-review findings',
+        data,
+      });
+    }
     config = await loadConfig({ places });
     let fixes = 0,
       tried = Boolean(reused),
@@ -1436,11 +1491,80 @@ async function reviewRun({
       data.unpushed = false;
     }
     data.left = await dirtyPaths({ cwd });
+    if (suggestsPrBody({
+      data,
+      config,
+    })) {
+      const {
+        findings,
+        suggestion
+      } = suggestedBody({
+        current: info.pr.body,
+        findings: data.findings,
+        data,
+      });
+      data.findings = findings;
+      if (suggestion) {
+        data.prBody = { suggested: suggestion };
+        if (config.prBody === 'apply' && data.verdict === 'passed')
+          await applyPrBody({
+            cwd,
+            dir,
+            pr: info.pr,
+            data,
+          });
+      }
+    }
     save();
     printSummary({
       data,
       path: file,
     });
+  }
+}
+function suggestsPrBody({
+  data,
+  config
+}: {
+  data: RunData;
+  config: Config;
+}) {
+  return data.intent.source === 'pr' && config.prBody !== 'off';
+}
+async function applyPrBody({
+  cwd,
+  dir,
+  pr,
+  data
+}: {
+  cwd: string;
+  dir: string;
+  pr: {
+    number: number;
+    body: string;
+  };
+  data: RunData;
+}) {
+  try {
+    const repo = await repository({ cwd });
+    const now = JSON.parse(await github({
+      cwd,
+      args: ['pr', 'view', String(pr.number), '--repo', repo, '--json', 'body'],
+    })).body;
+    if (now !== pr.body) {
+      data.prBody.note = 'the PR body changed during the run, so the suggestion was not applied';
+      return;
+    }
+    const bodyFile = join(dir, 'pr-body.md');
+    writeFileSync(bodyFile, data.prBody.suggested);
+    await github({
+      cwd,
+      args: ['pr', 'edit', String(pr.number), '--repo', repo, '--body-file', bodyFile],
+    });
+    data.prBody.applied = true;
+  } catch (error) {
+    if (!['COMMAND', 'COMMAND_TIMEOUT', 'ENOENT'].includes(error.code)) throw error;
+    data.prBody.note = `could not apply the suggestion: ${error.message.split('\n')[0]}`;
   }
 }
 function printSummary({
@@ -1476,6 +1600,8 @@ function printSummary({
   if (data.workflowEdits?.length)
     console.log(`workflows: ${data.workflowEdits.join(', ')}`);
   if (data.review) console.log(`review: reused from ${data.review.reusedFrom}`);
+  if (data.prBody)
+    console.log(`pr body: ${data.prBody.applied ? 'applied' : `suggested in prBody of ${path}`}${data.prBody.note ? ` (${data.prBody.note})` : ''}`);
   if (data.questions?.open)
     console.log(`questions: ${data.questions.blockers} blocker, ${data.questions.open - data.questions.blockers} later -> ${data.questions.file}\nanswer: the owner writes under Answer:, then run deslop answer`);
   if (data.unparsedQuestions) console.log(`questions not parsed: ${data.unparsedQuestions}; see findings`);
@@ -1484,7 +1610,7 @@ function printSummary({
   if (data.outsideLines?.length) console.log(`outside PR lines: ${data.outsideLines.join(', ')}`);
   console.log(costLine({ cost: data.cost }));
   console.log(
-    `commits: ${data.commits.join(', ') || 'none'}${data.unpushed ? ' (local, not pushed)' : ''}\ndetails: ${path}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)`,
+    `commits: ${data.commits.join(', ') || 'none'}${data.unpushed ? ' (local, not pushed)' : ''}\ndetails: ${path}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)\nagents: run deslop help`,
   );
 }
 
