@@ -10,7 +10,7 @@ export function tryOverride({ intent }: { intent?: string }) {
   const section: number[] = [];
   if (start >= 0) {
     const level = lines[start].match(/^#+/)[0].length;
-    const sectionEnd = new RegExp(`^(#{1,${level}}\\s|<details)`);
+    const sectionEnd = new RegExp(`^#{1,${level}}\\s`);
     let fenced = false;
     for (let index = start + 1; index < lines.length; index++) {
       if (!fenced && sectionEnd.test(lines[index])) break;
