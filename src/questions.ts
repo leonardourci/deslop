@@ -173,8 +173,8 @@ export function questionCounts({
 
 export function answerKind({ question }: { question: Question }) {
   if (question.state !== 'open' || !question.answer) return undefined;
-  if (/^keep( it)?\b/i.test(question.answer)) return 'keep';
-  if (question.patch && /^apply\b/i.test(question.answer)) return 'apply';
+  if (/^keep it$/i.test(question.answer)) return 'keep';
+  if (question.patch && /^apply$/i.test(question.answer)) return 'apply';
   return 'agent';
 }
 

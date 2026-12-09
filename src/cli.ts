@@ -377,7 +377,7 @@ async function status({
   );
   if (marker.questions?.open) {
     console.log(`questions: ${marker.questions.blockers} blocker, ${marker.questions.open - marker.questions.blockers} later; answer them, then run deslop answer`);
-    if (!options.publish) process.exitCode = 2;
+    process.exitCode = 2;
   }
   if (options.publish) {
     const branch = await git({

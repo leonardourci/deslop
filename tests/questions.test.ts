@@ -95,8 +95,15 @@ test('a blocker turns the status red until the owner keeps it, and answers need 
   assert.match(questions, /^## Q1 \[blocker\] open\nFile: work\.txt:1\n/m);
   assert.match(questions, /^Options: A\) keep the reset B\) clear only the session$/m);
   assert.match(f.runs()[0].findings, /Fixed: work\.txt:1/);
+  asked(f.call('status', '--publish'));
 
   answer(f, 1, 'keep it');
+  f.git('commit', '--allow-empty', '-m', 'unreviewed empty commit');
+  const unchangedDiff = f.call('answer', '--reviewer', 'fixture');
+  assert.equal(unchangedDiff.status, 1);
+  assert.match(unchangedDiff.stderr, /code: ANSWER_STALE/);
+  f.git('reset', '--hard', 'HEAD~1');
+
   writeFileSync(join(f.root, 'later.txt'), 'hand change');
   f.commit();
   const stale = f.call('answer', '--reviewer', 'fixture');
@@ -122,10 +129,10 @@ test('other answers go to one agent call that may edit the question file', (t) =
   ];
   f.save(s);
   asked(f.call('run', '--reviewer', 'fixture'));
-  answer(f, 1, 'Yes, print it.');
+  answer(f, 1, 'Keep the exit code and print the failing value.');
   pass(f.call('answer', '--reviewer', 'fixture'));
   const [, call] = f.load().calls;
-  assert.match(call.prompt, /Q1 \(check\.cjs:1\): Print the failing value too\?\nOptions: none given\nOwner's answer: Yes, print it\./);
+  assert.match(call.prompt, /Q1 \(check\.cjs:1\): Print the failing value too\?\nOptions: none given\nOwner's answer: Keep the exit code and print the failing value\./);
   assert.equal(f.git('log', '-1', '--format=%s'), 'deslop: apply answers');
   assert.match(readFileSync(f.questions(), 'utf8'), /^## Q1 \[later\] applied$/m);
 });

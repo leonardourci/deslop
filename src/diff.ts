@@ -52,6 +52,11 @@ export function headerPath(line: string, prefix: string) {
   const path = unquote(line.slice(prefix.length).replace(/\t$/, ''));
   return path === '/dev/null' ? undefined : path.replace(/^[ab]\//, '');
 }
+export function samePathDiffHeader(line: string) {
+  const header = line.match(/^diff --git (?:a\/(.+) b\/\1|"a\/(.+)" "b\/\2")$/);
+  if (header?.[1]) return header[1];
+  if (header?.[2]) return unquote(`"${header[2]}"`);
+}
 function parseFile(text: string): FileDiff {
   const lines = text.split('\n');
   let oldPath: string | undefined, newPath: string | undefined, renamed = false, hunks = false;
@@ -92,11 +97,7 @@ function parseFile(text: string): FileDiff {
       line = Number(current.match(/\+(\d+)/)[1]);
     }
   }
-  if (!newPath && !oldPath) {
-    const header = lines[0].match(/^diff --git (?:a\/(.+) b\/\1|"a\/(.+)" "b\/\2")$/);
-    if (header?.[1]) newPath = header[1];
-    else if (header?.[2]) newPath = unquote(`"${header[2]}"`);
-  }
+  if (!newPath && !oldPath) newPath = samePathDiffHeader(lines[0]);
   return {
     path: newPath ?? oldPath,
     oldPath: renamed ? oldPath : undefined,

@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { git } from './process.ts';
-import { fileDiffs, headerPath } from './diff.ts';
+import { fileDiffs, samePathDiffHeader } from './diff.ts';
 import { testFile } from './instructions.ts';
 import type { LineRange } from './diff.ts';
 
@@ -37,18 +37,14 @@ export async function prRegion({
 }
 function workingHunks({ diff }: { diff: string }) {
   const files = new Map<string, Hunk[]>();
-  let current: Hunk[] | undefined, minus: string | undefined;
+  let current: Hunk[] | undefined;
   for (const line of diff.split('\n')) {
     if (line.startsWith('diff --git ')) {
       current = undefined;
-      minus = undefined;
-    } else if (line.startsWith('--- ')) minus = headerPath(line, '--- ');
-    else if (line.startsWith('+++ ')) {
+      const path = samePathDiffHeader(line);
+      if (!path) continue;
       current = [];
-      files.set(headerPath(line, '+++ ') ?? minus, current);
-    } else if (line.startsWith('Binary files ')) {
-      const binary = line.match(/^Binary files (?:a\/(.+?)|\/dev\/null) and (?:b\/(.+)|\/dev\/null) differ$/);
-      if (binary) files.set(binary[2] ?? binary[1], []);
+      files.set(path, current);
     } else {
       const hunk = line.match(/^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/);
       if (hunk && current)
@@ -81,7 +77,7 @@ export async function enforceEditScope({
 }) {
   const diff = await git({
     cwd,
-    args: ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', 'HEAD'],
+    args: ['-c', 'core.quotePath=true', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD'],
   });
   const revert: {
     path: string;
@@ -101,28 +97,29 @@ export async function enforceEditScope({
         });
       continue;
     }
-    const outside = hunks.filter((hunk) => !inside({
+    const outsideHunks = hunks.filter((hunk) => !inside({
       hunk,
       ranges,
     }));
-    if (outside.length === hunks.length)
+    const hasInsideFix = outsideHunks.length < hunks.length;
+    if (!hasInsideFix)
       revert.push({
         path,
         reason: 'every edit is outside the lines the PR changed',
       });
-    else if (test && outside.some((hunk) => hunk.removed > 0))
+    else if (test && outsideHunks.some((hunk) => hunk.removed > 0))
       revert.push({
         path,
         reason: 'it changes existing test lines outside the lines the PR changed',
       });
-    else outsideLines.push(...outside.map((hunk) => `${path}:${hunk.start}`));
+    else outsideLines.push(...outsideHunks.map((hunk) => `${path}:${hunk.start}`));
   }
   if (includeNewFiles)
     for (const path of (await git({
       cwd,
       args: ['ls-files', '--others', '--exclude-standard', '-z'],
     })).split('\0').filter(Boolean))
-      if (!testFile(path))
+      if (region.get(path) !== 'all' && !testFile(path))
         revert.push({
           path,
           reason: 'a new file outside the PR is a design choice',

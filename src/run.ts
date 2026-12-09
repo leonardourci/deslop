@@ -408,7 +408,7 @@ async function applyAnswers({
       turn: 'answer',
       questions: {
         ...questions,
-        wholeFiles: answered.map((question) => question.file.split(':')[0]),
+        wholeFiles: byAgent.map((question) => question.file.replace(/:\d+(?:-\d+)?$/, '')),
       },
       prompt: `${intentSection({ intent })}\n${editorContract({ findingsFile: turn.file })}\nApply the owner's answers to these questions exactly as answered, and change nothing else. You may edit each question's whole file and the lines the branch changed. Line numbers are hints; the code may have moved since the question was asked.\n\n${byAgent
         .map((question) => `Q${question.number} (${question.file}): ${question.question}\nOptions: ${question.options ?? 'none given'}\nOwner's answer: ${question.answer}`)
@@ -884,7 +884,7 @@ async function reviewRun({
         });
     let session: Session | undefined;
     if (options.answer) {
-      if (!reused)
+      if (reused?.reusedFrom !== initialHead)
         throw new DeslopError('ANSWER_STALE', 'Changes since the last review; run deslop first, then deslop answer');
       data.review = reused;
       session = await applyAnswers({
