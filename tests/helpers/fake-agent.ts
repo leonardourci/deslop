@@ -1,0 +1,51 @@
+// Records each call in the state file, then performs the next scripted action.
+export const fakeAgent = `#!/usr/bin/env node
+const fs = require('node:fs');
+const cp = require('node:child_process');
+const path = process.env.DESLOP_TEST_STATE;
+let prompt = '';
+process.stdin.on('data', value => prompt += value);
+process.stdin.on('end', () => {
+  const state = JSON.parse(fs.readFileSync(path));
+  state.calls.push({
+    prompt,
+    args: process.argv.slice(2),
+    model: process.env.DESLOP_REVIEWER_MODEL,
+    effort: process.env.DESLOP_REVIEWER_EFFORT,
+    parent: process.env.CODEX_THREAD_ID,
+    pnyx: process.env.PNYX_TASK,
+    findings: fs.readFileSync(process.env.DESLOP_FINDINGS_FILE, 'utf8'),
+    tryDir: process.env.DESLOP_TRY_DIR,
+    tryEnv: [process.env.TMPDIR, process.env.GH_CONFIG_DIR, process.env.GIT_CONFIG_KEY_0 + '=' + process.env.GIT_CONFIG_VALUE_0],
+  });
+  const action = state.actions.shift() || {};
+  if (action.block) {
+    fs.writeFileSync(action.block + '.ready', String(process.pid));
+    while (!fs.existsSync(action.block)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  if (action.edit) fs.writeFileSync('work.txt', action.edit);
+  if (action.newFile) fs.writeFileSync(action.newFile.path, action.newFile.content);
+  if (action.files) {
+    for (const [name, content] of Object.entries(action.files)) {
+      fs.mkdirSync(require('node:path').dirname(name), { recursive: true });
+      fs.writeFileSync(name, content);
+    }
+  }
+  if (action.config) cp.execFileSync('git', ['config', ...action.config]);
+  if (action.checks) state.checks = action.checks;
+  if (action.git) cp.execFileSync('git', ['commit', '--allow-empty', '-m', 'agent must not commit']);
+  if (action.unfixed) fs.writeFileSync(require('node:path').join(process.env.DESLOP_TRY_DIR, 'unfixed.md'), action.unfixed);
+  if (action.findings) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, action.findings);
+  fs.writeFileSync(path, JSON.stringify(state));
+  if (action.exit) {
+    console.error('agent failed');
+    process.exit(action.exit);
+  }
+  const args = process.argv.slice(2);
+  if (args.includes('--json')) {
+    console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
+    if (action.usage) console.log(JSON.stringify({ type: 'turn.completed', usage: action.usage }));
+  }
+  else if (args.includes('--output-format')) console.log(JSON.stringify({ result: '', session_id: 'session-fixture', ...action.envelope }));
+  else console.log(JSON.stringify({ sessionId: 'session-fixture' }));
+});`;
