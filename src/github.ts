@@ -24,19 +24,23 @@ type CheckState = {
 export async function github({
   cwd,
   args,
-  input
+  input,
+  timeoutMs
 }: {
   cwd: string;
   args: string[];
   input?: string;
+  timeoutMs?: number;
 }) {
   return await execute({
     cwd,
     command: 'gh',
     args,
     input,
+    timeoutMs,
   });
 }
+const STATUS_POST_TIMEOUT_MS = 60 * 1000;
 export async function remoteHead({
   cwd,
   branch
@@ -323,6 +327,7 @@ export async function commitStatus({
   const repo = await repository({ cwd });
   await github({
     cwd,
+    timeoutMs: STATUS_POST_TIMEOUT_MS,
     args: [
       'api',
       '--method',

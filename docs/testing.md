@@ -28,6 +28,9 @@ On every run, deslop checks the test files the pull request adds or edits and re
 - a test file sits outside a feature spec folder
 - a helper defines tests or is named like a test
 
+A helper's contents are read for JavaScript and TypeScript `test`, `it` and `describe` calls, Python
+`def test_` and Go `func Test`. A helper in another language is judged by its name only.
+
 Test files are recognized by name: `*.test.*` and `*.spec.*` in JavaScript and TypeScript,
 `__tests__/`, `test_*.py`, `*_test.py`, `*_test.go`, `*_test.rb`, `*_test.exs` and `*_spec.rb`.
 Older tests elsewhere stay until someone edits them, and a rename with no other change is not an
