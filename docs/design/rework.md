@@ -240,9 +240,15 @@ Answer:
 
 ### deslop answer (D6)
 
-- Same preconditions as `run`: clean tree, lock, not the default branch. It also requires HEAD to
-  pass the reuse test from item 1 (finding 6); otherwise it stops with "changes since the last
-  review; run deslop", so a hand commit never gets proof without a review.
+- Same preconditions as `run`: clean tree, lock, not the default branch. It also requires a review
+  of HEAD (finding 6): a note that passes the reuse test from item 1, or the record of a red run
+  whose final head is HEAD and whose checks ran (Leo, 2026-12-09), so a blocker raised by a
+  check-fix turn can be answered right away. After a red run it always verifies before proof.
+  Otherwise it stops with "changes since the last review; run deslop", so a hand commit never
+  gets proof without a review.
+- A batch that fails partway (a patch applied, then the agent call fails) is rolled back: the
+  checkout is reset to HEAD, the batch's new files removed and `questions.md` restored, so every
+  question stays open (Leo, 2026-12-09).
 - Answers matching `keep` / `keep it` mark the question `kept`, with no agent call.
 - Answers of `apply` on a question with a saved patch run `git apply --3way` on it.
 - The rest go to one fresh agent call: the intent, the answered questions and their answers, and
@@ -307,7 +313,9 @@ deleting unnecessary tests" becomes "propose deleting".
   it changed during the run, and otherwise runs `gh pr edit <n> --body-file`, as the user; `"off"`
   skips it.
 
-Risk: `apply` writes to GitHub as the user. It is opt-in, and the dogfood runs leave it off.
+Risk: `apply` writes to GitHub as the user. It is opt-in, and the dogfood runs leave it off. An
+author edit landing between deslop's re-read and its write would be overwritten, since `gh` has no
+conditional write; Leo accepted that window for an opt-in setting (2026-12-09).
 
 ## Item 9: opt-in second review (PR C)
 

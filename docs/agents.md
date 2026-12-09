@@ -18,7 +18,7 @@ The questions live in one file per branch, printed in the summary as `questions:
 
 - You never answer a question for the owner, and never write "keep it" on a blocker. Report the questions and the file path to the owner and wait.
 - After the owner writes answers under `Answer:`, run `deslop answer`. It applies only the answered questions ("keep it" is recorded with no change, "apply" applies a saved patch, anything else goes to one agent call), then runs the commands and CI and writes proof.
-- `deslop answer` refuses when there are commits since the last passed run; run `deslop` first.
+- `deslop answer` works right after a green run, or right after a red run on the same head, where it writes proof only if the checks then pass. It refuses after commits made since the last review; run `deslop` first. If the batch fails partway, deslop rolls it back and the questions stay open, so you can rerun it.
 - A later full review sees every question and answer and never asks the same thing again.
 
 ## Reuse and cost
