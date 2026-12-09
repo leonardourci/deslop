@@ -273,7 +273,7 @@ export function repoKey({
 }) {
   const parts = origin?.replace(/\.git\/?$/, '').split(/[/:]/).filter(Boolean) ?? [];
   const ownerAndRepoOrCheckout = parts.length >= 2
-    ? parts.slice(-2).join('-')
+    ? parts.slice(-2).join('--')
     : `${basename(root)}-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`;
   return ownerAndRepoOrCheckout.replace(/[^\w.-]+/g, '-');
 }

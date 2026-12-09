@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture } from './fixtures.ts';
+import { parseQuestions, renderQuestions } from '../src/questions.ts';
+import { repoKey } from '../src/config.ts';
 const pass = (r) => assert.equal(r.status, 0, r.stdout + r.stderr);
 const asked = (r) => assert.equal(r.status, 2, r.stdout + r.stderr);
 
@@ -135,4 +137,47 @@ test('other answers go to one agent call that may edit the question file', (t) =
   assert.match(call.prompt, /Q1 \(check\.cjs:1\): Print the failing value too\?\nOptions: none given\nOwner's answer: Keep the exit code and print the failing value\./);
   assert.equal(f.git('log', '-1', '--format=%s'), 'deslop: apply answers');
   assert.match(readFileSync(f.questions(), 'utf8'), /^## Q1 \[later\] applied$/m);
+});
+
+test('an answer call that changes nothing in the question file leaves the question open', (t) => {
+  const f = fixture(t);
+  const s = f.load();
+  s.actions = [{ findings: 'Question [later] check.cjs:1: Print the failing value too?\n' }, {}];
+  f.save(s);
+  asked(f.call('run', '--reviewer', 'fixture'));
+  answer(f, 1, 'Yes, print it.');
+  asked(f.call('answer', '--reviewer', 'fixture'));
+  assert.match(readFileSync(f.questions(), 'utf8'), /^## Q1 \[later\] open$/m);
+  assert.match(f.runs().at(-1).findings, /Q1 stays open: the answer call changed nothing in check\.cjs/);
+});
+
+test('answers keep their own lines, and machine state keys never collide', () => {
+  const text = renderQuestions({
+    book: {
+      branch: 'feature/login',
+      firstCommit: 'abc123',
+      questions: [
+        {
+          number: 1,
+          tag: 'blocker',
+          state: 'open',
+          file: 'src/a.ts:3',
+          asked: 'today',
+          question: 'Keep it?',
+          answer: '',
+        },
+      ],
+    },
+  }).replace(/^Answer:.*$/m, 'Answer: Change it so:\nOptions: are part of my answer\n## Notes\nstill mine');
+  assert.equal(parseQuestions({ text }).questions[0].answer, 'Change it so:\nOptions: are part of my answer\n## Notes\nstill mine');
+  assert.notEqual(
+    repoKey({
+      origin: 'git@github.com:a-b/c.git',
+      root: '/x',
+    }),
+    repoKey({
+      origin: 'git@github.com:a/b-c.git',
+      root: '/x',
+    }),
+  );
 });

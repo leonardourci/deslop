@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -266,7 +266,7 @@ function recordQuestions({
         {
           tag: blocker ? 'blocker' : 'later',
           file: edit.path,
-          question: `deslop reverted this ${call} edit because ${edit.reason}. Apply it?`,
+          question: `deslop reverted this ${call} edit (patch ${createHash('sha256').update(edit.patch).digest('hex').slice(0, 8)}) because ${edit.reason}. Apply it?`,
           options: 'A) keep the code as it is B) apply the saved patch',
           recommendation: 'Read the findings for why the agent made the edit, then answer "apply" or "keep it".',
           patch,
@@ -408,13 +408,19 @@ async function applyAnswers({
       turn: 'answer',
       questions: {
         ...questions,
-        wholeFiles: byAgent.map((question) => question.file.replace(/:\d+(?:-\d+)?$/, '')),
+        wholeFiles: answered
+          .filter((question) => question.state !== 'kept')
+          .map((question) => question.file.replace(/:\d+(?:-\d+)?$/, '')),
       },
       prompt: `${intentSection({ intent })}\n${editorContract({ findingsFile: turn.file })}\nApply the owner's answers to these questions exactly as answered, and change nothing else. You may edit each question's whole file and the lines the branch changed. Line numbers are hints; the code may have moved since the question was asked.\n\n${byAgent
         .map((question) => `Q${question.number} (${question.file}): ${question.question}\nOptions: ${question.options ?? 'none given'}\nOwner's answer: ${question.answer}`)
         .join('\n\n')}\n\n${target}`,
     });
-    for (const question of byAgent) question.state = 'applied';
+    const edited = new Set(await dirtyPaths({ cwd }));
+    for (const question of byAgent) {
+      if (edited.has(question.file.replace(/:\d+(?:-\d+)?$/, ''))) question.state = 'applied';
+      else data.findings += `Q${question.number} stays open: the answer call changed nothing in ${question.file}\n`;
+    }
   }
   saveQuestions({
     file: questions.file,
@@ -1421,7 +1427,7 @@ function branchFolder({
   places: Places;
   branch: string;
 }) {
-  return join(places.repoHome, 'reviews', branch.replace(/[^\w.-]+/g, '-'));
+  return join(places.repoHome, 'reviews', encodeURIComponent(branch));
 }
 function claimRecord({
   places,

@@ -807,7 +807,7 @@ test('the prompt opens with the intent file, else the open PR description, else 
   assert.ok(names.every((name) => day.test(name.split('/')[1])), names.join(', '));
   assert.deepEqual(
     names.map((name) => name.replace(/\d{4}-\d{2}-\d{2}-/, '')),
-    ['change/1.json', 'change/2.json', 'feature-login/1.json'],
+    ['change/1.json', 'change/2.json', 'feature%2Flogin/1.json'],
   );
   assert.equal(
     JSON.parse(f.git('notes', '--ref=deslop', 'show', 'HEAD')).run,

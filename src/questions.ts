@@ -85,6 +85,10 @@ export function parseQuestions({ text }: { text: string }): QuestionBook {
       continue;
     }
     if (!current) continue;
+    if (field === 'Answer') {
+      current.answer = `${current.answer}\n${line}`;
+      continue;
+    }
     if (line.startsWith('## '))
       throw new DeslopError('QUESTIONS', `questions.md line ${index + 1}: expected "## Q<n> [blocker|later] open|kept|applied"`);
     const named = FIELDS.find((name) => line.startsWith(`${name}:`));
@@ -95,10 +99,7 @@ export function parseQuestions({ text }: { text: string }): QuestionBook {
       current[key] = value;
       continue;
     }
-    if (field === 'Answer' || field === 'Question') {
-      const key = field === 'Answer' ? 'answer' : 'question';
-      current[key] = current[key] ? `${current[key]}\n${line}` : line;
-    }
+    if (field === 'Question') current.question = current.question ? `${current.question}\n${line}` : line;
   }
   for (const question of questions) question.answer = question.answer.trim();
   return {

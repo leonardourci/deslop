@@ -238,7 +238,7 @@ if (args[0] === 'pr') {
   };
   const questions = () => {
     const [repo] = readdirSync(repos);
-    const branch = git('symbolic-ref', '--short', 'HEAD').replace(/[^\w.-]+/g, '-');
+    const branch = encodeURIComponent(git('symbolic-ref', '--short', 'HEAD'));
     return join(repos, repo, 'reviews', branch, 'questions.md');
   };
   return {
