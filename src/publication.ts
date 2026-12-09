@@ -8,6 +8,7 @@ export async function publishSuccess({
   config,
   selection,
   local = false,
+  blockers = 0,
 }: {
   cwd: string;
   head: string;
@@ -15,6 +16,7 @@ export async function publishSuccess({
   config: Config;
   selection: Pick<Selection, 'checks' | 'requiredChecks'>;
   local?: boolean;
+  blockers?: number;
 }) {
   if (local && !config.publishLocal)
     return {
@@ -60,8 +62,10 @@ export async function publishSuccess({
       cwd,
       head,
       branch,
-      state: 'success',
-      description: 'Reviewed and checks passed',
+      state: blockers ? 'failure' : 'success',
+      description: blockers
+        ? `${blockers} blocker question${blockers === 1 ? '' : 's'} open; run deslop answer`
+        : 'Reviewed and checks passed',
     }),
   };
 }

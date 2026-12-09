@@ -15,16 +15,26 @@ Do not chase coverage numbers, test trivial code or add assertions just because 
 Reading the code and tests is enough to assess the gap; never demand receipts or evidence the tool
 cannot produce.
 
-Prefer deleting unnecessary tests and folding overlapping ones to adding more. Fold new coverage
+Prefer removing unnecessary tests and folding overlapping ones to adding more, but never delete or
+weaken a test yourself: propose it as a question, with the behavior it guards and why it is not
+needed. Fold new coverage
 into the existing related test before adding a test or file: a new login field goes in the existing
 login-flow test. Add focused coverage only for a real contract, failure path or boundary that is
 otherwise unprotected.
 
 Assert behavior through the public surface. Tests should survive renaming constants, functions and
-files, or any refactor that preserves behavior.
+files, or any refactor that preserves behavior. A test that greps or reads source text to assert
+behavior proves nothing about behavior; run the code instead.
+
+Take expected values from an independent oracle: the spec, a worked example or a known-good fixture.
+Never compute them by calling the code under test or by copying its current output.
+
+A regression test must fail before the fix. Say whether that was checked by reading the code (in a
+review) or by running the test against the old code (in a try), and never claim a run that did not
+happen.
 Remove duplicate, cosmetic and snapshot-only assertions that merely repeat the implementation. Do not
 pin private helper calls, incidental ordering or call counts unless that is the contract. Keep tests
 isolated from real accounts, user homes, shared services and unrelated work.
 
-For a flaky test, find the behavior it guards, then delete it if unnecessary or rewrite it
-deterministically. Never use retries, sleeps or longer timeouts to make it pass.
+For a flaky test, find the behavior it guards, then rewrite it deterministically, or propose deleting
+it when it is unnecessary. Never use retries, sleeps or longer timeouts to make it pass.

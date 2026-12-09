@@ -116,6 +116,10 @@ process.stdin.on('end', () => {
   if (action.unfixed) fs.writeFileSync(require('node:path').join(process.env.DESLOP_TRY_DIR, 'unfixed.md'), action.unfixed);
   if (action.findings) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, action.findings);
   fs.writeFileSync(path, JSON.stringify(state));
+  if (action.exit) {
+    console.error('agent failed');
+    process.exit(action.exit);
+  }
   const args = process.argv.slice(2);
   if (args.includes('--json')) {
     console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
@@ -217,8 +221,10 @@ if (args[0] === 'pr') {
   const runs = () =>
     readdirSync(repos)
       .flatMap((repo) =>
-        readdirSync(join(repos, repo, 'reviews')).map((name) =>
-          join(repos, repo, 'reviews', name),
+        readdirSync(join(repos, repo, 'reviews')).flatMap((branch) =>
+          readdirSync(join(repos, repo, 'reviews', branch))
+            .filter((name) => name.endsWith('.json'))
+            .map((name) => join(repos, repo, 'reviews', branch, name)),
         ),
       )
       .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs)
@@ -234,7 +240,13 @@ if (args[0] === 'pr') {
     git('push', '-u', 'origin', 'HEAD:refs/heads/change');
     git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
   };
+  const questions = () => {
+    const [repo] = readdirSync(repos);
+    const branch = encodeURIComponent(git('symbolic-ref', '--short', 'HEAD'));
+    return join(repos, repo, 'reviews', branch, 'questions.md');
+  };
   return {
+    questions,
     home,
     root,
     bin,

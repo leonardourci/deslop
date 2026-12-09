@@ -65,6 +65,7 @@ export type Selection = {
   checks: string[];
   requiredChecks: string[];
   instructions: string[];
+  skillPaths?: Record<string, string[]>;
 };
 export type Places = {
   root: string;
@@ -102,10 +103,16 @@ export type RunOptions = {
   agentTimeoutMinutes?: number;
   detach?: boolean;
   fresh?: boolean;
+  answer?: boolean;
   onStart?: (started: {
     id: string;
     file: string;
   }) => void;
+};
+export type QuestionCounts = {
+  open: number;
+  blockers: number;
+  file: string;
 };
 export type LiveRun = {
   id: string;
@@ -116,6 +123,7 @@ export type LiveRun = {
   updatedAt: string;
   record?: string;
   cost?: Cost;
+  questions?: QuestionCounts;
   error?: {
     code: string;
     message: string;
@@ -139,7 +147,7 @@ export type RunData = {
   repo: string;
   branch: string;
   pr?: number;
-  mode: 'run' | 'clean';
+  mode: 'run' | 'clean' | 'answer';
   paths?: string[];
   intent: {
     source: 'file' | 'pr' | 'none';
@@ -158,6 +166,15 @@ export type RunData = {
     record?: string;
   };
   cost?: Cost;
+  questions?: QuestionCounts;
+  unparsedQuestions?: number;
+  reverted?: {
+    path: string;
+    reason: string;
+    call: string;
+    question?: number;
+  }[];
+  outsideLines?: string[];
   try?: {
     mode: TryMode;
     source: 'kind' | 'intent';

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -12,11 +12,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { git, DeslopError, stoppable, stopRequested, allowCleanupCommands } from './process.ts';
 import { loadConfig, loadSettings, select, instructionsFor } from './config.ts';
 import { branchInfo, remoteHead, pushFixes, commitStatus } from './github.ts';
-import { reviewerChoices, requireReviewer, reviewPrompt, review, intentSection } from './review.ts';
+import { reviewerChoices, requireReviewer, reviewPrompt, review, intentSection, skillsByPath } from './review.ts';
 import { publishSuccess } from './publication.ts';
 import { repoHasTests } from './instructions.ts';
 import { runChecks } from './checks.ts';
@@ -31,6 +31,18 @@ import {
 import { editorContract } from './editor-contract.ts';
 import { reviewedComments } from './comments.ts';
 import { fileDiffs, patchId, renderDiff } from './diff.ts';
+import { enforceEditScope, prRegion } from './edit-scope.ts';
+import type { Reverted } from './edit-scope.ts';
+import {
+  addQuestions,
+  answerKind,
+  findingsQuestions,
+  loadQuestions,
+  questionCounts,
+  questionsPrompt,
+  saveQuestions,
+} from './questions.ts';
+import type { QuestionBook } from './questions.ts';
 import { addCost, costLine } from './cost.ts';
 import type { FileDiff } from './diff.ts';
 import { tryOverride, tryPlan, tryPrompt } from './try.ts';
@@ -92,6 +104,7 @@ async function agentEdits({
   save,
   step,
   tryDir,
+  questions,
 }: {
   places: Places;
   options: RunOptions;
@@ -109,6 +122,7 @@ async function agentEdits({
   save: () => void;
   step: (name: string) => void;
   tryDir?: string;
+  questions: QuestionContext;
 }) {
   const before = await gitState({ cwd: places.root });
   const scope = await reviewScope({
@@ -120,7 +134,7 @@ async function agentEdits({
   const projectRoot = `\nProject root: ${places.root}\n`;
   const scopePrompt = tryDir
     ? projectRoot
-    : `${projectRoot}Editable tracked instruction files in this diff: ${JSON.stringify(scope.instructionFiles)}\nExisting untracked/ignored paths are excluded: ${JSON.stringify(scope.excluded)}\nNew normal source/test files are allowed; other instruction files and git metadata are not.\n`;
+    : `${projectRoot}Editable tracked instruction files in this diff: ${JSON.stringify(scope.instructionFiles)}\nExisting untracked/ignored paths are excluded: ${JSON.stringify(scope.excluded)}\n${paths ? 'New normal source/test files are allowed' : 'New test files are allowed; other new files are outside the PR'}; other instruction files and git metadata are not.\n`;
   writeFileSync(file, data.findings);
   const call =
     typeof turn === 'string' ? turn : turn > 0 ? `check-fix ${turn}` : data.mode === 'clean' ? 'clean' : 'review';
@@ -174,6 +188,32 @@ async function agentEdits({
       cwd: places.root,
       scope,
     });
+  const {
+    reverted,
+    outsideLines
+  } = paths
+    ? {
+        reverted: [],
+        outsideLines: [],
+      }
+    : await enforceEditScope({
+        cwd: places.root,
+        region: await prRegion({
+          cwd: places.root,
+          base,
+          wholeFiles: questions.wholeFiles,
+        }),
+        includeNewFiles: !tryDir,
+      });
+  recordQuestions({
+    questions,
+    data,
+    call,
+    blocker: typeof turn === 'number' && turn > 0,
+    reverted,
+    outsideLines,
+  });
+  save();
   const edited = await dirtyPaths({ cwd: places.root });
   data.workflowEdits = [
     ...new Set([
@@ -182,6 +222,78 @@ async function agentEdits({
     ]),
   ];
   return result.session;
+}
+type QuestionContext = {
+  file: string;
+  book: QuestionBook;
+  asked: string;
+  wholeFiles?: string[];
+};
+function recordQuestions({
+  questions,
+  data,
+  call,
+  blocker,
+  reverted,
+  outsideLines
+}: {
+  questions: QuestionContext;
+  data: RunData;
+  call: string;
+  blocker: boolean;
+  reverted: Reverted[];
+  outsideLines: string[];
+}) {
+  const {
+    book,
+    file,
+    asked
+  } = questions;
+  const parsed = findingsQuestions({ text: data.findings });
+  addQuestions({
+    book,
+    drafts: parsed.questions,
+    asked,
+  });
+  for (const edit of reverted) {
+    const slug = `${data.id.slice(0, 8)}-${call}-${edit.path}`.replace(/[^\w.-]+/g, '-');
+    const patch = join(dirname(file), 'patches', `${slug}.patch`);
+    mkdirSync(dirname(patch), { recursive: true });
+    writeFileSync(patch, edit.patch);
+    const [question] = addQuestions({
+      book,
+      drafts: [
+        {
+          tag: blocker ? 'blocker' : 'later',
+          file: edit.path,
+          question: `deslop reverted this ${call} edit (patch ${createHash('sha256').update(edit.patch).digest('hex').slice(0, 8)}) because ${edit.reason}. Apply it?`,
+          options: 'A) keep the code as it is B) apply the saved patch',
+          recommendation: 'Read the findings for why the agent made the edit, then answer "apply" or "keep it".',
+          patch,
+        },
+      ],
+      asked,
+    });
+    data.reverted = [
+      ...(data.reverted || []),
+      {
+        path: edit.path,
+        reason: edit.reason,
+        call,
+        question: question?.number,
+      },
+    ];
+  }
+  data.outsideLines = [...new Set([...(data.outsideLines || []), ...outsideLines])];
+  data.unparsedQuestions = parsed.unparsed || undefined;
+  saveQuestions({
+    file,
+    book,
+  });
+  data.questions = questionCounts({
+    book,
+    file,
+  });
 }
 function assertNoProofEdits({
   edited,
@@ -235,6 +347,192 @@ async function resumedSession({
   };
 }
 type AgentTurn = Omit<Parameters<typeof agentEdits>[0], 'prompt' | 'turn' | 'tryDir'>;
+async function applyPatch({
+  cwd,
+  patch
+}: {
+  cwd: string;
+  patch?: string;
+}) {
+  if (!patch || !existsSync(patch)) return false;
+  for (const args of [['apply'], ['apply', '--3way']]) {
+    if ((await optionalGit({
+      cwd,
+      args: [...args, '--check', patch],
+    })) === null) continue;
+    await git({
+      cwd,
+      args: [...args, patch],
+    });
+    if (args.includes('--3way'))
+      await git({
+        cwd,
+        args: ['reset', '-q'],
+      });
+    return true;
+  }
+  return false;
+}
+async function applyAnswers({
+  turn,
+  intent,
+  target
+}: {
+  turn: Omit<AgentTurn, 'session' | 'paths'>;
+  intent?: string;
+  target: string;
+}) {
+  const {
+    questions,
+    data
+  } = turn;
+  const cwd = turn.places.root;
+  const answered = questions.book.questions.filter((question) => answerKind({ question }));
+  if (!answered.length)
+    throw new DeslopError('NO_ANSWERS', `No answered open questions in ${questions.file}`);
+  data.findings = `Owner answers applied: ${answered.map((question) => `Q${question.number}`).join(', ')}\n`;
+  const byAgent = [];
+  for (const question of answered) {
+    const kind = answerKind({ question });
+    if (kind === 'keep') question.state = 'kept';
+    else if (kind === 'apply' && await applyPatch({
+      cwd,
+      patch: question.patch,
+    })) question.state = 'applied';
+    else byAgent.push(question);
+  }
+  let session: Session | undefined;
+  if (byAgent.length) {
+    session = await agentEdits({
+      ...turn,
+      turn: 'answer',
+      questions: {
+        ...questions,
+        wholeFiles: answered
+          .filter((question) => question.state !== 'kept')
+          .map((question) => question.file.replace(/:\d+(?:-\d+)?$/, '')),
+      },
+      prompt: `${intentSection({ intent })}\n${editorContract({ findingsFile: turn.file })}\nApply the owner's answers to these questions exactly as answered, and change nothing else. You may edit each question's whole file and the lines the branch changed. Line numbers are hints; the code may have moved since the question was asked.\n\n${byAgent
+        .map((question) => `Q${question.number} (${question.file}): ${question.question}\nOptions: ${question.options ?? 'none given'}\nOwner's answer: ${question.answer}`)
+        .join('\n\n')}\n\n${target}`,
+    });
+    const edited = new Set(await dirtyPaths({ cwd }));
+    for (const question of byAgent) {
+      if (edited.has(question.file.replace(/:\d+(?:-\d+)?$/, ''))) question.state = 'applied';
+      else data.findings += `Q${question.number} stays open: the answer call changed nothing in ${question.file}\n`;
+    }
+  }
+  saveQuestions({
+    file: questions.file,
+    book: questions.book,
+  });
+  data.questions = questionCounts({
+    book: questions.book,
+    file: questions.file,
+  });
+  turn.save();
+  return session;
+}
+// A red run leaves no note, so its record is the only proof that this exact head was reviewed.
+function redReview({
+  folder,
+  head
+}: {
+  folder: string;
+  head: string;
+}) {
+  const records = (existsSync(folder) ? readdirSync(folder) : [])
+    .filter((name) => name.endsWith('.json'))
+    .flatMap((name) => {
+      try {
+        return [{
+          path: join(folder, name),
+          record: JSON.parse(readFileSync(join(folder, name), 'utf8')) as RunData,
+        }];
+      } catch {
+        return [];
+      }
+    })
+    .filter(({ record }) =>
+      record.head === head &&
+      record.verdict === 'failed' &&
+      record.mode !== 'clean' &&
+      record.checks?.length > 0)
+    .sort((left, right) => left.record.date.localeCompare(right.record.date));
+  const latest = records.at(-1);
+  return latest && {
+    reusedFrom: head,
+    record: latest.path,
+  };
+}
+async function rollBackAnswers({
+  cwd,
+  file,
+  text
+}: {
+  cwd: string;
+  file: string;
+  text?: string;
+}) {
+  if (stopRequested()) allowCleanupCommands();
+  await git({
+    cwd,
+    args: ['reset', '-q', '--hard', 'HEAD'],
+  });
+  await git({
+    cwd,
+    args: ['clean', '-fdq'],
+  });
+  if (text === undefined) rmSync(file, { force: true });
+  else writeFileSync(file, text);
+}
+async function updateMarkerQuestions({
+  cwd,
+  head,
+  branch,
+  config,
+  data
+}: {
+  cwd: string;
+  head: string;
+  branch: string;
+  config: Config;
+  data: RunData;
+}) {
+  const marker = JSON.parse(await git({
+    cwd,
+    args: ['notes', '--ref=deslop', 'show', head],
+  }));
+  marker.questions = {
+    open: data.questions.open,
+    blockers: data.questions.blockers,
+  };
+  marker.finishedAt = new Date().toISOString();
+  await git({
+    cwd,
+    args: ['notes', '--ref=deslop', 'add', '-f', '-m', JSON.stringify(marker), head],
+    finishOnStop: true,
+  });
+  data.verdict = 'passed';
+  data.head = head;
+  try {
+    Object.assign(data, await publishSuccess({
+      cwd,
+      head,
+      branch,
+      config,
+      selection: {
+        checks: marker.ciChecks ?? [],
+        requiredChecks: marker.requiredCI ?? [],
+      },
+      blockers: data.questions.blockers,
+    }));
+  } catch (error) {
+    if (!['COMMAND', 'COMMAND_TIMEOUT', 'COMMAND_INTERRUPTED', 'ENOENT'].includes(error.code)) throw error;
+    data.published = false;
+    data.publicationError = error.message;
+  }
+}
 async function tryChange({
   turn,
   intent,
@@ -473,6 +771,7 @@ async function performRun({
     write({
       status: data.verdict === 'passed' ? 'passed' : 'failed',
       cost: data.cost,
+      questions: data.questions,
       error: data.error,
     });
     return data;
@@ -524,7 +823,6 @@ async function reviewRun({
   const file = claimRecord({
     places,
     branch: info.branch,
-    pr: info.pr?.number,
   });
   claimed(file);
   const data: RunData = {
@@ -533,7 +831,7 @@ async function reviewRun({
     repo: cwd,
     branch: info.branch,
     pr: info.pr?.number,
-    mode: options.paths ? 'clean' : 'run',
+    mode: options.paths ? 'clean' : options.answer ? 'answer' : 'run',
     paths: options.paths,
     intent: intentRecord({
       intent,
@@ -615,6 +913,27 @@ async function reviewRun({
       hasTests,
     });
     const requiredPaths = new Set(initialPaths);
+    const questionsFile = join(branchFolder({
+      places,
+      branch: info.branch,
+    }), 'questions.md');
+    const questions: QuestionContext = {
+      file: questionsFile,
+      book: loadQuestions({
+        file: questionsFile,
+        branch: info.branch,
+        firstCommit: (await git({
+          cwd,
+          args: ['rev-list', '--reverse', `${info.base}..${initialHead}`],
+        })).split('\n')[0] || info.base,
+        date: data.date.slice(0, 10),
+      }),
+      asked: `${data.date.slice(0, 10)}, run ${id}`,
+    };
+    data.questions = questionCounts({
+      book: questions.book,
+      file: questionsFile,
+    });
     const reused = cleanPaths || options.fresh
       ? undefined
       : await reusableReview({
@@ -623,7 +942,66 @@ async function reviewRun({
           head: initialHead,
         });
     let session: Session | undefined;
-    if (reused) {
+    if (options.answer) {
+      const proven = reused?.reusedFrom === initialHead;
+      const reviewed = proven
+        ? reused
+        : redReview({
+            folder: dirname(questionsFile),
+            head: initialHead,
+          });
+      if (!reviewed)
+        throw new DeslopError('ANSWER_STALE', 'Changes since the last review; run deslop first, then deslop answer');
+      data.review = reviewed;
+      const questionsText = existsSync(questionsFile) ? readFileSync(questionsFile, 'utf8') : undefined;
+      session = await applyAnswers({
+        turn: {
+          places,
+          options,
+          config,
+          settings,
+          choices,
+          data,
+          dir,
+          base: info.base,
+          file,
+          save,
+          step,
+          questions,
+        },
+        intent,
+        target: branchTarget({
+          cwd,
+          files: await fileDiffs({
+            cwd,
+            base: info.base,
+            head: initialHead,
+          }),
+        }),
+      }).catch(async (error) => {
+        await rollBackAnswers({
+          cwd,
+          file: questionsFile,
+          text: questionsText,
+        });
+        throw error;
+      });
+      if (!(await dirtyPaths({ cwd })).length && proven) {
+        await updateMarkerQuestions({
+          cwd,
+          head: initialHead,
+          branch: info.branch,
+          config,
+          data,
+        });
+        return data;
+      }
+      await commitEdits({
+        cwd,
+        message: 'deslop: apply answers',
+        data,
+      });
+    } else if (reused) {
       data.review = reused;
       data.findings = `Review reused from ${reused.reusedFrom}: the branch diff is unchanged since that passed run. Its findings: ${reused.record}\n`;
       save();
@@ -652,6 +1030,13 @@ async function reviewRun({
             paths: initialPaths,
             files,
           }),
+          questions: questionsPrompt({ book: questions.book }),
+          skills: skillsByPath({
+            selection: {
+              ...selection,
+              instructions: selection.instructions.filter((name) => config.instructions?.[name] !== false),
+            },
+          }),
           target,
           findingsFile: file,
           instructions: instructionsFor({
@@ -668,6 +1053,7 @@ async function reviewRun({
         file,
         save,
         step,
+        questions,
       });
     }
     await commitEdits({
@@ -848,6 +1234,7 @@ async function reviewRun({
             file,
             save,
             step,
+            questions,
           },
           intent,
           override,
@@ -883,6 +1270,7 @@ async function reviewRun({
         return data;
       }
       fixes++;
+      const revertedBefore = data.reverted?.length ?? 0;
       session = await agentEdits({
         places,
         options,
@@ -924,6 +1312,7 @@ async function reviewRun({
         file,
         save,
         step,
+        questions,
       });
       assertNoProofEdits({
         edited: await dirtyPaths({ cwd }),
@@ -936,6 +1325,12 @@ async function reviewRun({
         message: 'deslop: fix failing checks',
         data,
       });
+      const outside = data.reverted?.slice(revertedBefore) ?? [];
+      if (!changed && outside.length)
+        throw new DeslopError(
+          'OUTSIDE_FIX',
+          `The fix was outside the PR and deslop reverted it; see ${outside.map((edit) => `Q${edit.question}`).join(', ')} in ${questions.file}`,
+        );
       if (!changed)
         throw new DeslopError(
           'NO_FIX',
@@ -961,7 +1356,7 @@ async function reviewRun({
       ciChecks: finalSelection.checks,
       requiredCI: finalSelection.requiredChecks,
       commits: data.commits,
-      patchId: data.mode === 'run'
+      patchId: data.mode !== 'clean'
         ? await patchId({
             cwd,
             base: info.base,
@@ -969,6 +1364,10 @@ async function reviewRun({
           })
         : undefined,
       carriedFrom: reused?.reusedFrom,
+      questions: {
+        open: data.questions.open,
+        blockers: data.questions.blockers,
+      },
       finishedAt: new Date().toISOString(),
       run: file,
     };
@@ -995,6 +1394,7 @@ async function reviewRun({
           config,
           selection: finalSelection,
           local: localProof,
+          blockers: data.questions.blockers,
         }),
       );
     } catch (error) {
@@ -1076,20 +1476,33 @@ function printSummary({
   if (data.workflowEdits?.length)
     console.log(`workflows: ${data.workflowEdits.join(', ')}`);
   if (data.review) console.log(`review: reused from ${data.review.reusedFrom}`);
+  if (data.questions?.open)
+    console.log(`questions: ${data.questions.blockers} blocker, ${data.questions.open - data.questions.blockers} later -> ${data.questions.file}\nanswer: the owner writes under Answer:, then run deslop answer`);
+  if (data.unparsedQuestions) console.log(`questions not parsed: ${data.unparsedQuestions}; see findings`);
+  for (const edit of data.reverted ?? [])
+    console.log(`reverted: ${edit.path} (${edit.call}): ${edit.reason}${edit.question ? `; Q${edit.question}` : ''}`);
+  if (data.outsideLines?.length) console.log(`outside PR lines: ${data.outsideLines.join(', ')}`);
   console.log(costLine({ cost: data.cost }));
   console.log(
     `commits: ${data.commits.join(', ') || 'none'}${data.unpushed ? ' (local, not pushed)' : ''}\ndetails: ${path}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)`,
   );
 }
 
-function claimRecord({
+function branchFolder({
   places,
-  branch,
-  pr
+  branch
 }: {
   places: Places;
   branch: string;
-  pr?: number;
+}) {
+  return join(places.repoHome, 'reviews', encodeURIComponent(branch));
+}
+function claimRecord({
+  places,
+  branch
+}: {
+  places: Places;
+  branch: string;
 }) {
   const now = new Date();
   const date = [
@@ -1099,11 +1512,13 @@ function claimRecord({
   ]
     .map((part) => String(part).padStart(2, '0'))
     .join('-');
-  const stem = `${date}-${pr ? `PR-${pr}` : branch}`.replace(/[^\w.-]+/g, '-');
-  const dir = join(places.repoHome, 'reviews');
+  const dir = branchFolder({
+    places,
+    branch,
+  });
   mkdirSync(dir, { recursive: true });
   for (let copy = 1; ; copy++) {
-    const file = join(dir, copy === 1 ? `${stem}.json` : `${stem}-${copy}.json`);
+    const file = join(dir, `${date}-${copy}.json`);
     try {
       writeFileSync(file, '', { flag: 'wx' });
       return file;

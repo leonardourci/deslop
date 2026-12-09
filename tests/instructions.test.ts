@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { select } from '../src/config.ts';
+import { repoKey, select } from '../src/config.ts';
 import { repoHasTests } from '../src/instructions.ts';
 import { fixture } from './fixtures.ts';
 
@@ -126,8 +126,9 @@ test('machine skill overrides win over repo settings without changing the tree',
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'SKILL.md'), text);
   };
-  localSkill('repo', 'kill-ai-slop', 'Per-repo cleanup rules');
-  localSkill('repo', 'review-code', 'Per-repo correctness rules');
+  const repo = repoKey({ root: realpathSync(f.root) });
+  localSkill(repo, 'kill-ai-slop', 'Per-repo cleanup rules');
+  localSkill(repo, 'review-code', 'Per-repo correctness rules');
   localSkill('other', 'kill-ai-slop', 'Other repo cleanup rules');
   writeFileSync(join(f.home, 'local-review.md'), 'Machine correctness rules');
   const overrides = join(f.home, 'instructions.json');

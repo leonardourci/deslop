@@ -316,6 +316,8 @@ test('workflow changes in check repairs appear in the summary', (t) => {
   f.config.checkFixAttempts = 2;
   f.configure();
   writeFileSync(join(f.root, 'work.txt'), 'bad');
+  mkdirSync(join(f.root, '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(f.root, '.github', 'workflows', 'test.yml'), 'original');
   f.commit();
   const s = f.load();
   s.actions = [
@@ -334,6 +336,9 @@ test('workflow changes in check repairs appear in the summary', (t) => {
 
 test('workflow changes in the initial review appear in the summary and run record', (t) => {
   const f = fixture(t);
+  mkdirSync(join(f.root, '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(f.root, '.github', 'workflows', 'test.yml'), 'original');
+  f.commit();
   const s = f.load();
   s.actions = [{ files: { '.github/workflows/test.yml': 'workflow' } }];
   f.save(s);

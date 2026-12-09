@@ -121,7 +121,7 @@ test('removing a file introduced by an earlier fix retains its required checks',
   f.config.kinds = [
     {
       name: 'extra',
-      match: ['extra.txt'],
+      match: ['extra.test.txt'],
       commands: ['extra'],
       checks: [],
     },
@@ -140,8 +140,8 @@ test('removing a file introduced by an earlier fix retains its required checks',
     const fs = require('node:fs');
     process.stdin.resume();
     process.stdin.on('end', () => {
-      if (fs.existsSync('extra.txt')) fs.unlinkSync('extra.txt');
-      else fs.writeFileSync('extra.txt', 'introduced by review');
+      if (fs.existsSync('extra.test.txt')) fs.unlinkSync('extra.test.txt');
+      else fs.writeFileSync('extra.test.txt', 'introduced by review');
       console.log('done');
     });
   `,
@@ -157,7 +157,7 @@ test('removing a file introduced by an earlier fix retains its required checks',
     ['extra', 'extra'],
   );
   assert.ok(data.checks.every((check) => !check.ok));
-  assert.equal(existsSync(join(f.root, 'extra.txt')), false);
+  assert.equal(existsSync(join(f.root, 'extra.test.txt')), false);
   assert.equal(f.call('status').status, 1);
 });
 
@@ -333,12 +333,13 @@ test('the try step exercises the change after green checks, fixes what breaks an
   f.config.kinds[0].try = 'code';
   f.config.tryNotes = 'node app.cjs serves port 5173';
   f.configure();
+  writeFileSync(join(f.root, 'search.txt'), 'search');
   f.commit();
   const s = f.load();
   s.actions = [
     {},
     {
-      files: { 'base.txt': 'accent-safe' },
+      files: { 'search.txt': 'accent-safe' },
       findings: 'tried search with "é"; it threw; fixed\n',
     },
   ];
@@ -691,7 +692,7 @@ test('findings in any form never gate checks or proof', (t) => {
   const long = f.call('run', '--reviewer', 'fixture');
   passed(long);
   assert.equal(f.runs()[0].findings, text);
-  assert.match(long.stdout, /findings: 30 lines; read findings in .*\.deslop\/repos\/repo\/reviews\/\d{4}-\d\d-\d\d-change\.json/);
+  assert.match(long.stdout, /findings: 30 lines; read findings in .*\.deslop\/repos\/repo-\w{8}\/reviews\/change\/\d{4}-\d\d-\d\d-1\.json/);
   passed(f.call('status'));
 });
 
@@ -797,12 +798,16 @@ test('the prompt opens with the intent file, else the open PR description, else 
     ],
   );
   const day = /^\d{4}-\d{2}-\d{2}-/;
-  const reviews = join(f.home, '.deslop', 'repos', 'remote', 'reviews');
-  const names = readdirSync(reviews).sort();
-  assert.ok(names.every((name) => day.test(name)), names.join(', '));
+  const repos = join(f.home, '.deslop', 'repos');
+  const [repo] = readdirSync(repos);
+  assert.match(repo, /-remote$/);
+  const reviews = join(repos, repo, 'reviews');
+  const names = readdirSync(reviews).sort().flatMap((branch) =>
+    readdirSync(join(reviews, branch)).filter((name) => name.endsWith('.json')).sort().map((name) => join(branch, name)));
+  assert.ok(names.every((name) => day.test(name.split('/')[1])), names.join(', '));
   assert.deepEqual(
-    names.map((name) => name.replace(day, '')),
-    ['PR-7-2.json', 'PR-7.json', 'feature-login.json'],
+    names.map((name) => name.replace(/\d{4}-\d{2}-\d{2}-/, '')),
+    ['change/1.json', 'change/2.json', 'feature%2Flogin/1.json'],
   );
   assert.equal(
     JSON.parse(f.git('notes', '--ref=deslop', 'show', 'HEAD')).run,
@@ -1036,8 +1041,8 @@ test('a concurrent HEAD change between final checks and proof cannot receive a m
     join(f.bin, 'git'),
     `#!/usr/bin/env node
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
-const args=process.argv.slice(2), real=${JSON.stringify(f.gitBin)}, root=${JSON.stringify(f.root)}, counter=${JSON.stringify(join(f.home, 'statuses-after-checks'))}, reviews=${JSON.stringify(join(f.home, '.deslop', 'repos', 'repo', 'reviews'))};
-if(args[0]==='status') { if(fs.existsSync(reviews)) { const names=fs.readdirSync(reviews); const record=names[0]&&path.join(reviews,names[0]); const text=record?fs.readFileSync(record,'utf8'):''; if(text.startsWith('{')&&JSON.parse(text).checks.some(check=>check.ok)) { if(!fs.existsSync(counter)){fs.writeFileSync(counter,'changed');cp.execFileSync(real,['commit','--allow-empty','-m','concurrent commit'],{cwd:root});} } } }
+const args=process.argv.slice(2), real=${JSON.stringify(f.gitBin)}, root=${JSON.stringify(f.root)}, counter=${JSON.stringify(join(f.home, 'statuses-after-checks'))}, repos=${JSON.stringify(join(f.home, '.deslop', 'repos'))};
+if(args[0]==='status') { const reviews=fs.existsSync(repos)&&path.join(repos,fs.readdirSync(repos)[0],'reviews','change'); if(reviews&&fs.existsSync(reviews)) { const names=fs.readdirSync(reviews).filter(name=>name.endsWith('.json')); const record=names[0]&&path.join(reviews,names[0]); const text=record?fs.readFileSync(record,'utf8'):''; if(text.startsWith('{')&&JSON.parse(text).checks.some(check=>check.ok)) { if(!fs.existsSync(counter)){fs.writeFileSync(counter,'changed');cp.execFileSync(real,['commit','--allow-empty','-m','concurrent commit'],{cwd:root});} } } }
 const result=cp.spawnSync(real,args,{stdio:'inherit'});process.exit(result.status??1);
 `,
     { mode: 0o755 },

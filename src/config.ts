@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -184,6 +185,7 @@ export function select({
 }) {
   const selected = new Set<Kind>();
   const instructions = new Set<string>();
+  const skillPaths: Record<string, string[]> = Object.create(null);
   for (const path of paths) {
     const kind = config.kinds.find((kind) =>
       picomatch(kind.match, { dot: true })(path),
@@ -197,7 +199,11 @@ export function select({
         path,
         hasTests,
       });
-    for (const name of names) instructions.add(canonicalSkill(name));
+    for (const skill of new Set(names.map(canonicalSkill))) {
+      instructions.add(skill);
+      if (!skillPaths[skill]) skillPaths[skill] = [];
+      skillPaths[skill].push(path);
+    }
   }
   const kinds = [...selected];
   return {
@@ -209,6 +215,7 @@ export function select({
         kinds.filter((kind) => kind.ciRequired).flatMap((kind) => kind.checks),
       ),
     ],
+    skillPaths,
     instructions: [
       ...Object.keys(DEFAULT_SKILLS).filter((name) => instructions.has(name)),
       ...Array.from(instructions).filter(
@@ -257,6 +264,19 @@ function validateInstructions({
       fail(`Missing instructions file: ${name}`);
   }
 }
+export function repoKey({
+  origin,
+  root
+}: {
+  origin?: string | null;
+  root: string;
+}) {
+  const parts = origin?.replace(/\.git\/?$/, '').split(/[/:]/).filter(Boolean) ?? [];
+  const ownerAndRepoOrCheckout = parts.length >= 2
+    ? parts.slice(-2).join('--')
+    : `${basename(root)}-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`;
+  return ownerAndRepoOrCheckout.replace(/[^\w.-]+/g, '-');
+}
 export async function locations({ cwd }: { cwd: string }) {
   const root = await git({
     cwd,
@@ -282,7 +302,10 @@ export async function locations({ cwd }: { cwd: string }) {
     root,
     common,
     home,
-    repoHome: join(home, 'repos', basename(origin || root).replace(/\.git$/, '')),
+    repoHome: join(home, 'repos', repoKey({
+      origin,
+      root,
+    })),
     lock,
   };
 }

@@ -11,6 +11,7 @@ export type FileDiff = {
   added: number;
   removed: number;
   addedLines: LineRange[];
+  changedLines: LineRange[];
   text: string;
 };
 
@@ -47,15 +48,21 @@ function unquote(value: string) {
   }
   return Buffer.from(bytes).toString('utf8');
 }
-function headerPath(line: string, prefix: string) {
+export function headerPath(line: string, prefix: string) {
   const path = unquote(line.slice(prefix.length).replace(/\t$/, ''));
   return path === '/dev/null' ? undefined : path.replace(/^[ab]\//, '');
+}
+export function samePathDiffHeader(line: string) {
+  const header = line.match(/^diff --git (?:a\/(.+) b\/\1|"a\/(.+)" "b\/\2")$/);
+  if (header?.[1]) return header[1];
+  if (header?.[2]) return unquote(`"${header[2]}"`);
 }
 function parseFile(text: string): FileDiff {
   const lines = text.split('\n');
   let oldPath: string | undefined, newPath: string | undefined, renamed = false, hunks = false;
   let added = 0, removed = 0, line = 0;
   const addedLines: LineRange[] = [];
+  const removedAt: LineRange[] = [];
   for (const current of lines) {
     if (hunks) {
       const header = current.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
@@ -69,7 +76,13 @@ function parseFile(text: string): FileDiff {
           end: line + 1,
         });
         line++;
-      } else if (current.startsWith('-')) removed++;
+      } else if (current.startsWith('-')) {
+        removed++;
+        removedAt.push({
+          start: line,
+          end: line,
+        });
+      }
       else if (current.startsWith(' ')) line++;
       continue;
     }
@@ -84,11 +97,7 @@ function parseFile(text: string): FileDiff {
       line = Number(current.match(/\+(\d+)/)[1]);
     }
   }
-  if (!newPath && !oldPath) {
-    const header = lines[0].match(/^diff --git (?:a\/(.+) b\/\1|"a\/(.+)" "b\/\2")$/);
-    if (header?.[1]) newPath = header[1];
-    else if (header?.[2]) newPath = unquote(`"${header[2]}"`);
-  }
+  if (!newPath && !oldPath) newPath = samePathDiffHeader(lines[0]);
   return {
     path: newPath ?? oldPath,
     oldPath: renamed ? oldPath : undefined,
@@ -96,6 +105,7 @@ function parseFile(text: string): FileDiff {
     added,
     removed,
     addedLines,
+    changedLines: [...addedLines, ...removedAt],
     text,
   };
 }
