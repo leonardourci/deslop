@@ -97,7 +97,7 @@ export async function enforceEditScope({
         });
       continue;
     }
-    const outsideHunks = hunks.filter((hunk) => !inside({
+    const outsideHunks = hunks.filter((hunk) => !(test && hunk.removed === 0) && !inside({
       hunk,
       ranges,
     }));

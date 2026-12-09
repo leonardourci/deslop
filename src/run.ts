@@ -434,6 +434,59 @@ async function applyAnswers({
   turn.save();
   return session;
 }
+// A red run leaves no note, so its record is the only proof that this exact head was reviewed.
+function redReview({
+  folder,
+  head
+}: {
+  folder: string;
+  head: string;
+}) {
+  const records = (existsSync(folder) ? readdirSync(folder) : [])
+    .filter((name) => name.endsWith('.json'))
+    .flatMap((name) => {
+      try {
+        return [{
+          path: join(folder, name),
+          record: JSON.parse(readFileSync(join(folder, name), 'utf8')) as RunData,
+        }];
+      } catch {
+        return [];
+      }
+    })
+    .filter(({ record }) =>
+      record.head === head &&
+      record.verdict === 'failed' &&
+      record.mode !== 'clean' &&
+      record.checks?.length > 0)
+    .sort((left, right) => left.record.date.localeCompare(right.record.date));
+  const latest = records.at(-1);
+  return latest && {
+    reusedFrom: head,
+    record: latest.path,
+  };
+}
+async function rollBackAnswers({
+  cwd,
+  file,
+  text
+}: {
+  cwd: string;
+  file: string;
+  text?: string;
+}) {
+  if (stopRequested()) allowCleanupCommands();
+  await git({
+    cwd,
+    args: ['reset', '-q', '--hard', 'HEAD'],
+  });
+  await git({
+    cwd,
+    args: ['clean', '-fdq'],
+  });
+  if (text === undefined) rmSync(file, { force: true });
+  else writeFileSync(file, text);
+}
 async function updateMarkerQuestions({
   cwd,
   head,
@@ -900,9 +953,17 @@ async function reviewRun({
     });
     let session: Session | undefined;
     if (options.answer) {
-      if (reused?.reusedFrom !== initialHead)
+      const proven = reused?.reusedFrom === initialHead;
+      const reviewed = proven
+        ? reused
+        : redReview({
+            folder: dirname(questionsFile),
+            head: initialHead,
+          });
+      if (!reviewed)
         throw new DeslopError('ANSWER_STALE', 'Changes since the last review; run deslop first, then deslop answer');
-      data.review = reused;
+      data.review = reviewed;
+      const questionsText = existsSync(questionsFile) ? readFileSync(questionsFile, 'utf8') : undefined;
       session = await applyAnswers({
         turn: {
           places,
@@ -927,8 +988,15 @@ async function reviewRun({
             head: initialHead,
           }),
         }),
+      }).catch(async (error) => {
+        await rollBackAnswers({
+          cwd,
+          file: questionsFile,
+          text: questionsText,
+        });
+        throw error;
       });
-      if (!(await dirtyPaths({ cwd })).length && reused.reusedFrom === initialHead) {
+      if (!(await dirtyPaths({ cwd })).length && proven) {
         await updateMarkerQuestions({
           cwd,
           head: initialHead,
