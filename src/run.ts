@@ -912,7 +912,7 @@ async function reviewRun({
               files: await fileDiffs({
                 cwd,
                 base: info.base,
-                head: checkedHead,
+                head: data.head,
               }),
             })}`
           : ''}`,
