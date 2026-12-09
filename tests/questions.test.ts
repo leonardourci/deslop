@@ -227,3 +227,21 @@ test('an answer batch that fails partway is rolled back and its questions stay o
   assert.equal(f.git('status', '--porcelain'), '');
   assert.equal(readFileSync(f.questions(), 'utf8'), answered);
 });
+
+test('tests added anywhere in a test file the PR touches are kept', (t) => {
+  const f = fixture(t);
+  const lines = Array.from({ length: 30 }, (_, index) => `test line ${index + 1}`);
+  writeFileSync(join(f.root, 'lib.test.js'), `${lines.join('\n')}\n`);
+  f.commit();
+  f.git('switch', '-c', 'feature');
+  lines[0] = 'test line 1 changed by the PR';
+  writeFileSync(join(f.root, 'lib.test.js'), `${lines.join('\n')}\n`);
+  f.commit();
+  const added = `${lines.join('\n')}\nan added test\n`;
+  const s = f.load();
+  s.actions = [{ files: { 'lib.test.js': added } }];
+  f.save(s);
+  pass(f.call('run', '--reviewer', 'fixture', '--base', 'change'));
+  assert.equal(readFileSync(join(f.root, 'lib.test.js'), 'utf8'), added);
+  assert.equal(f.runs().at(-1).reverted, undefined);
+});
