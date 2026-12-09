@@ -23,19 +23,18 @@ function codexUsage({ output }: { output: string }) {
   }
   return found ? tokens : undefined;
 }
-// Claude's total_cost_usd covers the whole session, so a resumed call subtracts what the session already cost.
 export function agentUsage({
   provider,
   output,
   model,
   settings,
-  previousUsd = 0,
+  previousSessionUsd,
 }: {
   provider: string;
   output: string;
   model?: string;
   settings: Settings;
-  previousUsd?: number;
+  previousSessionUsd?: number;
 }): Omit<AgentCost, 'call'> & { sessionUsd?: number } {
   if (provider === 'claude') {
     let envelope;
@@ -48,22 +47,29 @@ export function agentUsage({
         usd: null,
       };
     }
-    const usage = envelope.usage ?? {};
-    const sessionUsd = typeof envelope.total_cost_usd === 'number' ? envelope.total_cost_usd : undefined;
+    const usage = envelope?.usage;
+    const reportedUsd = envelope?.total_cost_usd;
+    const sessionUsd = Number.isFinite(reportedUsd) && reportedUsd >= 0 ? reportedUsd : undefined;
+    const callUsd = sessionUsd === undefined || previousSessionUsd === undefined || sessionUsd < previousSessionUsd
+      ? null
+      : sessionUsd - previousSessionUsd;
     return {
       provider,
-      model: model ?? Object.keys(envelope.modelUsage ?? {})[0],
-      tokens: {
+      model: model ?? Object.keys(envelope?.modelUsage ?? {})[0],
+      tokens: usage ? {
         in: (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
         cached: usage.cache_read_input_tokens ?? 0,
         out: usage.output_tokens ?? 0,
-      },
-      usd: sessionUsd === undefined ? null : Math.max(0, sessionUsd - previousUsd),
+      } : undefined,
+      usd: callUsd,
       sessionUsd,
     };
   }
   const tokens = provider === 'codex' ? codexUsage({ output }) : undefined;
-  const price = settings.prices?.[model] ?? settings.prices?.[provider];
+  const prices = settings.prices ?? {};
+  const modelPrice = model && Object.hasOwn(prices, model) ? prices[model] : undefined;
+  const providerPrice = Object.hasOwn(prices, provider) ? prices[provider] : undefined;
+  const price = modelPrice ?? providerPrice;
   return {
     provider,
     model,
@@ -115,7 +121,7 @@ export function costLine({ cost }: { cost?: Cost }) {
     usd,
     partial
   } = cost.total;
-  const dollars = usd === null ? 'no price' : `$${usd.toFixed(2)}${partial ? ' (partial; add prices to ~/.deslop/settings.json)' : ''}`;
+  const dollars = usd === null ? 'cost unavailable' : `$${usd.toFixed(2)}${partial ? ' (partial)' : ''}`;
   const calls = `${cost.calls.length} call${cost.calls.length === 1 ? '' : 's'}`;
   return `cost: ${count(tokens.in)} in, ${count(tokens.cached)} cached, ${count(tokens.out)} out, ${dollars} (${calls})`;
 }

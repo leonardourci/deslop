@@ -115,6 +115,7 @@ test('each agent call records its tokens and dollars', (t) => {
     ],
   );
   assert.equal(cost.calls[0].usd, 0.5);
+  assert.ok(Math.abs(cost.calls[1].usd - 0.3) < 1e-9);
   assert.equal(cost.total.usd, 0.8);
   assert.match(result.stdout, /cost: 120 in, 900 cached, 12 out, \$0\.80 \(2 calls\)/);
 });

@@ -370,7 +370,7 @@ export async function review({
         output,
         model: choice.model,
         settings,
-        previousUsd: session?.costUsd,
+        previousSessionUsd: session?.id ? session.costUsd : 0,
       });
       return {
         output,

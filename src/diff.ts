@@ -23,6 +23,11 @@ function unquote(value: string) {
   const escapes: Record<string, string> = {
     n: '\n',
     t: '\t',
+    a: '\x07',
+    b: '\b',
+    f: '\f',
+    r: '\r',
+    v: '\v',
     '"': '"',
     '\\': '\\',
   };
@@ -80,13 +85,14 @@ function parseFile(text: string): FileDiff {
     }
   }
   if (!newPath && !oldPath) {
-    const header = lines[0].match(/^diff --git a\/(.+) b\/(.+)$/);
-    newPath = header?.[2];
+    const header = lines[0].match(/^diff --git (?:a\/(.+) b\/\1|"a\/(.+)" "b\/\2")$/);
+    if (header?.[1]) newPath = header[1];
+    else if (header?.[2]) newPath = unquote(`"${header[2]}"`);
   }
   return {
     path: newPath ?? oldPath,
     oldPath: renamed ? oldPath : undefined,
-    pureRename: renamed && !hunks && !text.includes('\nBinary files '),
+    pureRename: renamed && lines.includes('similarity index 100%') && !lines.some((line) => line.startsWith('old mode ')),
     added,
     removed,
     addedLines,
@@ -104,7 +110,7 @@ export async function fileDiffs({
 }) {
   const diff = await git({
     cwd,
-    args: ['-c', 'core.quotePath=false', 'diff', ...DIFF_FLAGS, base, head],
+    args: ['-c', 'core.quotePath=true', 'diff', ...DIFF_FLAGS, '--submodule=short', base, head],
   });
   return diff
     .split(/^(?=diff --git )/m)
@@ -112,17 +118,33 @@ export async function fileDiffs({
     .map(parseFile);
 }
 export function renderDiff({ files }: { files: FileDiff[] }) {
-  let total = 0;
-  return files
-    .map((file) => {
-      if (file.pureRename) return `${file.oldPath} -> ${file.path}: renamed, content unchanged`;
-      const size = Buffer.byteLength(file.text);
-      if (size > MAX_FILE_DIFF_BYTES || total + size > MAX_DIFF_BYTES)
-        return `${file.oldPath ? `${file.oldPath} -> ` : ''}${file.path}: +${file.added} -${file.removed}, diff omitted; read the file`;
-      total += size;
-      return file.text.trimEnd();
-    })
-    .join('\n');
+  const summaries = files.map((file) => {
+    const path = file.oldPath ? `${file.oldPath} -> ${file.path}` : file.path;
+    if (file.pureRename) return `${path}: renamed, content unchanged`;
+    return `${path}: +${file.added} -${file.removed}, diff omitted; read the file`;
+  });
+  const summarySizes = summaries.map((summary) => Buffer.byteLength(summary) + 1);
+  let total = summarySizes.reduce((sum, size) => sum + size, 0);
+  if (total > MAX_DIFF_BYTES) {
+    const omitted = 'Remaining file summaries omitted from the branch diff.';
+    let bytes = Buffer.byteLength(omitted);
+    const visible = [];
+    for (const [index, summary] of summaries.entries()) {
+      bytes += summarySizes[index];
+      if (bytes > MAX_DIFF_BYTES) break;
+      visible.push(summary);
+    }
+    return [...visible, omitted].join('\n');
+  }
+  return files.map((file, index) => {
+    if (file.pureRename) return summaries[index];
+    const patch = file.text.replace(/\n$/, '');
+    const size = Buffer.byteLength(patch);
+    const additionalBytes = size + 1 - summarySizes[index];
+    if (size > MAX_FILE_DIFF_BYTES || total + additionalBytes > MAX_DIFF_BYTES) return summaries[index];
+    total += additionalBytes;
+    return patch;
+  }).join('\n');
 }
 export async function patchId({
   cwd,
@@ -137,12 +159,12 @@ export async function patchId({
     cwd,
     args: ['diff', ...DIFF_FLAGS, '--binary', base, head],
   });
-  if (!diff) return '';
+  if (!diff) return undefined;
   const id = await execute({
     cwd,
     command: 'git',
     args: ['patch-id', '--verbatim'],
     input: `${diff}\n`,
   });
-  return id.split(/\s/)[0];
+  return id.split(/\s/)[0] || undefined;
 }

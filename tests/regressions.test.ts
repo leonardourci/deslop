@@ -379,11 +379,15 @@ test('renamed files show only their changed lines, even past git rename limits',
 test('an oversized file diff is omitted and left for the agent to read', (t) => {
   const f = fixture(t);
   writeFileSync(join(f.root, 'generated.txt'), 'line\n'.repeat(20000));
+  for (let index = 0; index < 10; index++)
+    writeFileSync(join(f.root, `part-${index}.txt`), 'detail\n'.repeat(3500));
   f.commit();
   pass(f.call('run', '--reviewer', 'fixture'));
   const { prompt } = f.load().calls[0];
   assert.match(prompt, /generated\.txt: \+20000 -0, diff omitted; read the file/);
   assert.doesNotMatch(prompt, /^\+line$/m);
+  assert.match(prompt, /^\+detail$/m);
+  assert.match(prompt, /part-9\.txt: \+3500 -0, diff omitted; read the file/);
 });
 
 test('CLI help, version and equals options work and irrelevant options fail', (t) => {

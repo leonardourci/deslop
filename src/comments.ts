@@ -100,7 +100,7 @@ export function reviewedComments({
 }) {
   const added = files && new Map(
     files
-      .filter((file) => !file.pureRename)
+      .filter((file) => file.addedLines.length)
       .map((file) => [file.path, file.addedLines]),
   );
   const comments: string[] = [];
