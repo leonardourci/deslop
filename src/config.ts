@@ -80,6 +80,8 @@ export function validateConfig({
     'publishLocal',
     'fallbackLint',
     'tryNotes',
+    'reReview',
+    'prBody',
   ];
   if (!object(config) || Object.keys(config).some((key) => !keys.includes(key)))
     fail('Config contains unsupported settings');
@@ -105,6 +107,10 @@ export function validateConfig({
     typeof config.fallbackLint !== 'boolean'
   )
     fail('fallbackLint must be boolean');
+  if (config.reReview !== undefined && typeof config.reReview !== 'boolean')
+    fail('reReview must be boolean');
+  if (config.prBody !== undefined && !['suggest', 'apply', 'off'].includes(config.prBody))
+    fail('prBody must be suggest, apply or off');
   if (
     config.tryNotes !== undefined &&
     !(typeof config.tryNotes === 'string' && config.tryNotes.trim())

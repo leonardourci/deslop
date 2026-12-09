@@ -1,0 +1,47 @@
+import { costLine } from './cost.ts';
+import type { RunData } from './types.ts';
+
+const BODY_START = '<!-- deslop:pr-body -->';
+const BODY_END = '<!-- deslop:pr-body:end -->';
+const BLOCK = /(<!-- deslop:begin -->)[\s\S]*?(<!-- deslop:end -->)/;
+
+export const PR_BODY_PROMPT = `The intent above is this PR's body. If it needs edits (a template section is missing, a claim has no evidence line, or text no longer matches the diff), write the full suggested body into the findings file between a line ${BODY_START} and a line ${BODY_END}. Keep the author's wording where it still holds and change only what is needed. Leave the markers out when the body needs no edit. A claim with no evidence line is also a finding.`;
+export const PR_TRY_PROMPT = `You may add Evidence lines for what you tried, each ending with "(deslop try)", to the suggested PR body between ${BODY_START} and ${BODY_END} in the findings file; when there is no suggested body yet, start it from the PR body in the intent.`;
+
+export function splitPrBody({ findings }: { findings: string }) {
+  const start = findings.lastIndexOf(BODY_START);
+  const end = findings.indexOf(BODY_END, start);
+  if (start < 0 || end < 0) return { findings };
+  return {
+    findings: `${findings.slice(0, start)}${findings.slice(end + BODY_END.length)}`.replace(/\n{3,}/g, '\n\n').trim(),
+    body: findings.slice(start + BODY_START.length, end).trim(),
+  };
+}
+function deslopLines({ data }: { data: RunData }) {
+  const checks = data.checks.map((check) => `${check.name} ${check.ok ? 'pass' : 'fail'}`).join(', ') || 'none run';
+  const questions = data.questions?.open
+    ? `${data.questions.open} open (${data.questions.blockers} blocker)`
+    : 'none open';
+  return [
+    `checks: ${checks}`,
+    `questions: ${questions}`,
+    costLine({ cost: data.cost }),
+    `run: ${data.id} at ${data.head.slice(0, 12)}, verdict ${data.verdict}`,
+  ].join('\n');
+}
+export function suggestedBody({
+  current,
+  findings,
+  data
+}: {
+  current: string;
+  findings: string;
+  data: RunData;
+}) {
+  const split = splitPrBody({ findings });
+  const body = (split.body ?? current).replace(BLOCK, (_, start, end) => `${start}\n${deslopLines({ data })}\n${end}`);
+  return {
+    findings: split.findings,
+    suggestion: body.trim() === current.trim() ? undefined : body,
+  };
+}

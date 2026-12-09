@@ -27,6 +27,8 @@ export type Config = {
   publishLocal?: boolean;
   fallbackLint?: boolean;
   tryNotes?: string;
+  reReview?: boolean;
+  prBody?: 'suggest' | 'apply' | 'off';
 };
 export type Price = {
   in: number;
@@ -175,6 +177,11 @@ export type RunData = {
     question?: number;
   }[];
   outsideLines?: string[];
+  prBody?: {
+    suggested: string;
+    applied?: boolean;
+    note?: string;
+  };
   try?: {
     mode: TryMode;
     source: 'kind' | 'intent';
