@@ -12,7 +12,6 @@ const write = (f, files: Record<string, string>) => {
     writeFileSync(join(f.root, path), content);
   }
 };
-// The PR under review is whatever is committed after `before`.
 function pullRequest(t, {
   before = {},
   config = {},

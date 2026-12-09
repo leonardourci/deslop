@@ -37,7 +37,6 @@ export function testLayoutRule({ config }: { config: Pick<Config, 'testLayout'> 
   return `Test layout for this repository: behavior specs match ${specs.join(' or ')}; shared test helpers match ${helpers.join(' or ')}.`;
 }
 
-// A pure rename is not an edit, so moving old tests around does not fail.
 async function addedOrEdited({
   cwd,
   base
