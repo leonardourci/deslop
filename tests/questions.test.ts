@@ -181,3 +181,49 @@ test('answers keep their own lines, and machine state keys never collide', () =>
     }),
   );
 });
+
+test('answers right after a red run verify the exact head and write proof only when it passes', (t) => {
+  const f = fixture(t);
+  f.config.checkFixAttempts = 0;
+  f.configure();
+  writeFileSync(join(f.root, 'work.txt'), 'bad');
+  f.commit();
+  const s = f.load();
+  s.actions = [{ findings: 'Question [blocker] work.txt:1: Should work.txt say good?\n' }, { edit: 'good' }];
+  f.save(s);
+  assert.equal(f.call('run', '--reviewer', 'fixture').status, 1);
+  answer(f, 1, 'keep it');
+  assert.equal(f.call('answer', '--reviewer', 'fixture').status, 1);
+  assert.equal(f.call('status').status, 1);
+  writeFileSync(f.questions(), readFileSync(f.questions(), 'utf8').replace('[blocker] kept', '[blocker] open'));
+  answer(f, 1, 'Yes, make it good.');
+  pass(f.call('answer', '--reviewer', 'fixture'));
+  assert.equal(readFileSync(join(f.root, 'work.txt'), 'utf8'), 'good');
+  assert.match(readFileSync(f.questions(), 'utf8'), /^## Q1 \[blocker\] applied$/m);
+  pass(f.call('status'));
+});
+
+test('an answer batch that fails partway is rolled back and its questions stay open', (t) => {
+  const f = fixture(t);
+  const s = f.load();
+  s.actions = [
+    {
+      files: { 'base.txt': 'edited by the agent' },
+      findings: 'Question [later] check.cjs:1: Print the failing value too?\n',
+    },
+    { exit: 3 },
+  ];
+  f.save(s);
+  asked(f.call('run', '--reviewer', 'fixture'));
+  const before = readFileSync(f.questions(), 'utf8');
+  assert.match(before, /^## Q1 \[later\] open\nFile: check\.cjs:1$/m);
+  assert.match(before, /^## Q2 \[later\] open\nFile: base\.txt$/m);
+  answer(f, 1, 'Yes, print it.');
+  answer(f, 2, 'apply');
+  const answered = readFileSync(f.questions(), 'utf8');
+  const failed = f.call('answer', '--reviewer', 'fixture');
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.equal(readFileSync(join(f.root, 'base.txt'), 'utf8'), 'base');
+  assert.equal(f.git('status', '--porcelain'), '');
+  assert.equal(readFileSync(f.questions(), 'utf8'), answered);
+});

@@ -116,6 +116,10 @@ process.stdin.on('end', () => {
   if (action.unfixed) fs.writeFileSync(require('node:path').join(process.env.DESLOP_TRY_DIR, 'unfixed.md'), action.unfixed);
   if (action.findings) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, action.findings);
   fs.writeFileSync(path, JSON.stringify(state));
+  if (action.exit) {
+    console.error('agent failed');
+    process.exit(action.exit);
+  }
   const args = process.argv.slice(2);
   if (args.includes('--json')) {
     console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
