@@ -9,7 +9,6 @@ const write = (f, path: string) => {
   mkdirSync(dirname(join(f.root, path)), { recursive: true });
   writeFileSync(join(f.root, path), 'content\n');
 };
-// Reviews only what `changed` adds on top of what `existing` committed, and returns the skills used.
 function skillsFor(t, {
   existing = [],
   changed,

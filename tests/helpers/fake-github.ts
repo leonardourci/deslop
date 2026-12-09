@@ -1,4 +1,3 @@
-// A `gh` that answers from the state file and logs every call.
 export const fakeGithub = `#!/usr/bin/env node
 const fs=require('node:fs');const path=process.env.DESLOP_TEST_STATE,args=process.argv.slice(2),s=JSON.parse(fs.readFileSync(path));fs.writeFileSync(require('node:path').join(require('node:path').dirname(path),'gh-call-'+process.pid+'-'+require('node:crypto').randomUUID()),JSON.stringify(args));
 if (args[0] === 'pr') {

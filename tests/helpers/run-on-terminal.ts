@@ -3,7 +3,6 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cli } from './run-deslop.ts';
 
-// Runs deslop as if a person typed `input` at a terminal.
 export function runOnTerminal(f, {
   args,
   input,

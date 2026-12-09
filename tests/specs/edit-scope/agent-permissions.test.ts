@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 import { passed } from '../../helpers/run-deslop.ts';
 
-// One instruction file inside the diff, others outside it, ignored or untracked.
 function instructionRepo(t) {
   const f = createScratchRepo(t);
   f.config.kinds[0].try = 'code';

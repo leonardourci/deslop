@@ -1,4 +1,3 @@
-// Records each call in the state file, then performs the next scripted action.
 export const fakeAgent = `#!/usr/bin/env node
 const fs = require('node:fs');
 const cp = require('node:child_process');
