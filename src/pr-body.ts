@@ -5,7 +5,7 @@ const BODY_START = '<!-- deslop:pr-body -->';
 const BODY_END = '<!-- deslop:pr-body:end -->';
 const BLOCK = /(<!-- deslop:begin -->)[\s\S]*?(<!-- deslop:end -->)/;
 
-export const PR_BODY_PROMPT = `The intent above is this PR's body. If it needs edits (a template section is missing, a claim has no evidence line, or text no longer matches the diff), write the full suggested body into the findings file between a line ${BODY_START} and a line ${BODY_END}. Keep the author's wording where it still holds and change only what is needed. Leave the markers out when the body needs no edit. A claim with no evidence line is also a finding.`;
+export const PR_BODY_PROMPT = `The intent above is this PR's body. If it needs edits (a template section is missing, a claim has no evidence line, or text no longer matches the diff), write the full suggested body into the findings file between a line ${BODY_START} and a line ${BODY_END}. Change only the lines that need it and keep everything else verbatim, including file trees, checklists and every HTML comment, since tools may read them. Leave the markers out when the body needs no edit. A claim with no evidence line is also a finding.`;
 export const PR_TRY_PROMPT = `You may add Evidence lines for what you tried, each ending with "(deslop try)", to the suggested PR body between ${BODY_START} and ${BODY_END} in the findings file; when there is no suggested body yet, start it from the PR body in the intent.`;
 
 function splitPrBody({ findings }: { findings: string }) {
@@ -46,7 +46,12 @@ export function suggestedBody({
   data: RunData;
 }) {
   const split = splitPrBody({ findings });
-  const body = (split.body ?? current).replace(BLOCK, (_, start, end) => `${start}\n${deslopLines({ data })}\n${end}`);
+  const dropped = split.body === undefined
+    ? []
+    : [...current.matchAll(/<!--[\s\S]*?-->/g)]
+        .map(([comment]) => comment)
+        .filter((comment) => !comment.startsWith('<!-- deslop:') && !split.body.includes(comment));
+  const body = [split.body ?? current, ...dropped].join('\n\n').replace(BLOCK, (_, start, end) => `${start}\n${deslopLines({ data })}\n${end}`);
   return {
     findings: split.findings,
     suggestion: body.trim() === current.trim() ? undefined : body,

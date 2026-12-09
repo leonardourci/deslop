@@ -80,7 +80,7 @@ test('a PR body suggestion rides in the review and fills the deslop block; apply
   f.configure();
   f.commit();
   f.push();
-  const body = '## What and why\n\nFix the check.\n\n<!-- deslop:begin -->\n<!-- deslop:end -->\n';
+  const body = '## What and why\n\nFix the check.\n\n<!-- deslop:begin -->\n<!-- deslop:end -->\n\n<!-- e2e:v1 {"passed":true} -->\n';
   const s = f.load();
   s.pr = {
     state: 'OPEN',
@@ -102,6 +102,7 @@ test('a PR body suggestion rides in the review and fills the deslop block; apply
   assert.doesNotMatch(record.findings, /Earlier draft/);
   assert.match(record.prBody.suggested, /## Evidence\n\nnpm test -> pass/);
   assert.match(record.prBody.suggested, /<!-- deslop:begin -->\nchecks: Tests pass\nquestions: none open\ncost: [^\n]+\nrun: [\w-]+ at \w{12}, verdict passed\n<!-- deslop:end -->/);
+  assert.match(record.prBody.suggested, /<!-- deslop:end -->\n\n<!-- e2e:v1 \{"passed":true\} -->$/);
   assert.equal(record.prBody.applied, true);
   assert.ok(f.load().github.some((args) => args[0] === 'pr' && args[1] === 'edit' && args.includes('--body-file')));
   assert.match(run.stdout, /pr body: applied/);
