@@ -106,6 +106,7 @@ export type RunOptions = {
   detach?: boolean;
   fresh?: boolean;
   answer?: boolean;
+  reReview?: boolean;
   onStart?: (started: {
     id: string;
     file: string;

@@ -892,6 +892,12 @@ async function reviewRun({
           base: info.base,
           head: initialHead,
         });
+    const skills = skillsByPath({
+      selection: {
+        ...selection,
+        instructions: selection.instructions.filter((name) => config.instructions?.[name] !== false),
+      },
+    });
     let session: Session | undefined;
     if (options.answer) {
       if (reused?.reusedFrom !== initialHead)
@@ -967,12 +973,7 @@ async function reviewRun({
             files,
           }),
           questions: questionsPrompt({ book: questions.book }),
-          skills: skillsByPath({
-            selection: {
-              ...selection,
-              instructions: selection.instructions.filter((name) => config.instructions?.[name] !== false),
-            },
-          }),
+          skills,
           target,
           findingsFile: file,
           instructions: instructionsFor({
@@ -995,11 +996,58 @@ async function reviewRun({
         questions,
       });
     }
-    await commitEdits({
+    const reviewEdited = await commitEdits({
       cwd,
       message: 'deslop: fix review findings',
       data,
     });
+    if (reviewEdited && !reused && !cleanPaths && (options.reReview || config.reReview)) {
+      const files = await fileDiffs({
+        cwd,
+        base: info.base,
+        head: 'HEAD',
+      });
+      session = await agentEdits({
+        places,
+        options,
+        config,
+        settings,
+        choices,
+        prompt: `${reviewPrompt({
+          intent,
+          comments: reviewedComments({
+            cwd,
+            paths: initialPaths,
+            files,
+          }),
+          questions: questionsPrompt({ book: questions.book }),
+          skills,
+          target: branchTarget({
+            cwd,
+            files,
+          }),
+          findingsFile: file,
+          instructions: instructionsFor({
+            root: cwd,
+            config,
+            selection,
+          }),
+        })}\n\nThis is a second review. A first review already made the fixes and asked the questions its findings describe. Review the branch as it is now, including those fixes, and add only new findings.`,
+        data,
+        dir,
+        turn: 're-review',
+        base: info.base,
+        file,
+        save,
+        step,
+        questions,
+      });
+      await commitEdits({
+        cwd,
+        message: 'deslop: fix re-review findings',
+        data,
+      });
+    }
     config = await loadConfig({ places });
     let fixes = 0,
       tried = Boolean(reused),
