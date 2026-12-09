@@ -1,5 +1,7 @@
 # deslop
 
+<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/c97ae011-bb93-49f2-9779-160461c4d748" />
+
 Deslop reviews committed work, fixes it, runs its checks and marks the final commit. It works before a pull request or push exists. A fresh agent sees the branch diff without check results and edits files; deslop owns every commit, push, check and marker.
 
 Requires Node 22.18+, npm, Git and a signed-in Codex, Claude or configured custom agent. GitHub checks/statuses also need the signed-in `gh` CLI. Install the latest GitHub release:
