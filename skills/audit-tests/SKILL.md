@@ -15,12 +15,23 @@ Do not chase coverage numbers, test trivial code or add assertions just because 
 Reading the code and tests is enough to assess the gap; never demand receipts or evidence the tool
 cannot produce.
 
+Never write a test that does not exercise real behavior.
+
 Prefer removing unnecessary tests and folding overlapping ones to adding more, but never delete or
 weaken a test yourself: propose it as a question, with the behavior it guards and why it is not
 needed. Fold new coverage
 into the existing related test before adding a test or file: a new login field goes in the existing
 login-flow test. Add focused coverage only for a real contract, failure path or boundary that is
 otherwise unprotected.
+
+Tests are the behavior specs of the repository. Each feature has one folder of specs, even with one
+file, split by sub-behavior and never by bug. A spec says how the feature should work, end to end,
+through its real surface, and checks outcomes, never timing or internals, so a failing spec means a
+real regression. A fix edits or adds the case in its feature's spec: never create a test file named
+after a bug or a catch-all such as `regressions`. Helpers are named by what they do, live in the
+helper folders given in the test layout below and define no tests. Delete nothing by this rule alone:
+it covers the test files this change adds or edits, and older tests elsewhere stay until someone works
+on them.
 
 Assert behavior through the public surface. Tests should survive renaming constants, functions and
 files, or any refactor that preserves behavior. A test that greps or reads source text to assert
