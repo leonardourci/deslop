@@ -17,8 +17,16 @@ Apache-2.0 licensed.
 
 ## Pinned or always latest
 
-Each passing push to `main` publishes `deslop.tgz` under the next patch tag (`v0.1.1`, `v0.1.2`, ...).
-The packed package uses that version, so `deslop --version` matches the release. Releases queue in one workflow concurrency group, without canceling older pushes. The workflow finds the highest existing `vX.Y.Z` tag and bumps its patch number; with none, it bumps the version in `package.json`. It tags the pushed commit without committing version changes back to `main`.
+Each passing push to `main` publishes `deslop.tgz` under a new version tag.
+The packed package uses that version, so `deslop --version` matches the release. Releases queue in one workflow concurrency group, without canceling older pushes. It tags the pushed commit without committing version changes back to `main`.
+The version follows the [Conventional Commits](https://www.conventionalcommits.org/) since the highest existing `vX.Y.Z` tag, including every commit a merge brings in. With no such tag, the whole history counts and the bump starts from the version in `package.json`.
+
+| Commits since the last tag | Below 1.0 | From 1.0 on |
+| --- | --- | --- |
+| Any breaking change (`!` or a `BREAKING CHANGE:` footer) | minor | major |
+| Otherwise, any `feat` | minor | minor |
+| Anything else | patch | patch |
+
 Published assets and tags are never replaced by the workflow. Legacy `v0.1.0-<full commit SHA>` releases remain installable. Pick a tag from [Releases](https://github.com/leonardourci/deslop/releases) to pin an install.
 
 - Global latest: rerun the installer above to update. It resolves the latest tag through the public GitHub API, downloads that tag's tarball to a temporary folder, installs the local tarball and removes the download. It needs no `gh` login and works on npm 11 and 12 without enabling remote or git dependencies.
