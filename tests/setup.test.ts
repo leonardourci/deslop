@@ -23,6 +23,20 @@ test('init on a terminal asks for commands, checks, scope and the template', asy
     machine: false,
     noPrTemplate: true,
   });
+  const partialInput = new PassThrough();
+  const partial = initAnswers({
+    input: partialInput,
+    output,
+    check: ['CI'],
+    machine: true,
+  });
+  partialInput.end('tests=npm test\n\n');
+  assert.deepEqual(await partial, {
+    command: ['tests=npm test'],
+    check: ['CI'],
+    machine: true,
+    noPrTemplate: true,
+  });
 });
 
 test('a machine-only config with no CI checks runs with local proof and no template', (t) => {
@@ -55,7 +69,7 @@ test('an existing Intentional slop section is not added twice', (t) => {
   writeFileSync(template, existing);
   pass(f.call('init', '--command', 'tests=npm test'));
   const merged = readFileSync(template, 'utf8');
-  assert.ok(merged.startsWith(existing.trimEnd()));
+  assert.ok(merged.startsWith(existing));
   assert.equal(merged.match(/Intentional slop/g).length, 1);
   assert.match(merged, /<summary>deslop \(for agents\)<\/summary>[\s\S]*### Intent/);
 });
@@ -76,7 +90,7 @@ test('a PR body suggestion rides in the review and fills the deslop block; apply
   };
   s.actions = [
     {
-      findings: 'Fixed: work.txt:1 nothing\n<!-- deslop:pr-body -->\n## What and why\n\nFix the check.\n\n## Evidence\n\nnpm test -> pass\n\n<!-- deslop:begin -->\n<!-- deslop:end -->\n<!-- deslop:pr-body:end -->\n',
+      findings: 'Fixed: work.txt:1 nothing\n<!-- deslop:pr-body -->\nEarlier draft\n<!-- deslop:pr-body:end -->\n<!-- deslop:pr-body -->\n## What and why\n\nFix the check.\n\n## Evidence\n\nnpm test -> pass\n\n<!-- deslop:begin -->\n<!-- deslop:end -->\n<!-- deslop:pr-body:end -->\n',
     },
   ];
   f.save(s);
@@ -85,6 +99,7 @@ test('a PR body suggestion rides in the review and fills the deslop block; apply
   assert.match(f.load().calls[0].prompt, /The intent above is this PR's body/);
   const record = f.runs()[0];
   assert.doesNotMatch(record.findings, /deslop:pr-body/);
+  assert.doesNotMatch(record.findings, /Earlier draft/);
   assert.match(record.prBody.suggested, /## Evidence\n\nnpm test -> pass/);
   assert.match(record.prBody.suggested, /<!-- deslop:begin -->\nchecks: Tests pass\nquestions: none open\ncost: [^\n]+\nrun: [\w-]+ at \w{12}, verdict passed\n<!-- deslop:end -->/);
   assert.equal(record.prBody.applied, true);

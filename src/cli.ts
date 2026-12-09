@@ -40,7 +40,6 @@ type CliOptions = RunOptions & {
   check?: string[];
   noPrTemplate?: boolean;
   machine?: boolean;
-  reReview?: boolean;
 };
 const PR_GUIDE = `<!--
 How to write this:
@@ -107,7 +106,8 @@ function mergePrSections(text: string) {
   if (!sections.has('deslop (for agents)'))
     missing.push(deslopSection({ intentionalSlop: sections.has('intentional slop') }));
   if (!missing.length) return text;
-  return `${text ? `${text.trimEnd()}\n\n` : `${PR_GUIDE}\n`}${missing.join('\n')}`;
+  const prefix = text ? `${text}\n\n` : `${PR_GUIDE}\n`;
+  return `${prefix}${missing.join('\n')}`;
 }
 
 const SHAPE = {
@@ -192,7 +192,8 @@ async function init({
   if (!options.config && !options.command) {
     if (!process.stdin.isTTY)
       throw new DeslopError('USAGE', 'Missing --command; pass --command tests="npm test" (repeat it for each command; --check "CI name" is optional)');
-    Object.assign(options, await initAnswers({}));
+    const answers = await initAnswers(options);
+    Object.assign(options, answers);
   }
   const commands = Object.fromEntries(
     (options.command || []).map((value) => {

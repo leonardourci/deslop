@@ -18,15 +18,18 @@ export function tryOverride({ intent }: { intent?: string }) {
       section.push(index);
     }
   }
-  let mode: TryMode | undefined, modeLine = -1;
+  let mode: TryMode | undefined;
+  let modeLine = -1;
   for (const [index, line] of lines.entries()) {
     const match = line.replace(/[*_`]/g, '').match(/^\s*(?:-\s+)?try:\s*(.*?)\s*$/i);
     if (!match) continue;
     const value = match[1].toLowerCase() as TryMode;
     if (TRY_MODES.includes(value)) {
-      mode = value;
-      modeLine = index;
-      break;
+      if (modeLine === -1) {
+        mode = value;
+        modeLine = index;
+      }
+      continue;
     }
     if (section.includes(index))
       throw new DeslopError(

@@ -33,39 +33,30 @@ export async function requiredValue({
   }
 }
 
-function asker({
-  input,
-  output
-}: {
-  input: NodeJS.ReadableStream;
-  output: NodeJS.WritableStream;
-}) {
-  const terminal = createInterface({ input });
-  const lines = terminal[Symbol.asyncIterator]();
-  return {
-    ask: async (question: string) => {
-      output.write(`${question} `);
-      const line = await lines.next();
-      if (line.done) throw new DeslopError('USAGE', 'Input ended before init finished; pass --command instead');
-      return line.value.trim();
-    },
-    close: () => terminal.close(),
-  };
-}
 export async function initAnswers({
   input = process.stdin,
   output = process.stdout,
+  check: suppliedChecks,
+  machine: suppliedMachine,
+  noPrTemplate: skipTemplate,
 }: {
   input?: NodeJS.ReadableStream;
   output?: NodeJS.WritableStream;
+  check?: string[];
+  machine?: boolean;
+  noPrTemplate?: boolean;
 }) {
-  const {
-    ask,
-    close
-  } = await asker({
+  const terminal = createInterface({
     input,
     output,
   });
+  const lines = terminal[Symbol.asyncIterator]();
+  async function ask(question: string) {
+    output.write(`${question} `);
+    const line = await lines.next();
+    if (line.done) throw new DeslopError('USAGE', 'Input ended before init finished; pass --command instead');
+    return line.value.trim();
+  }
   try {
     const command: string[] = [];
     for (;;) {
@@ -76,12 +67,12 @@ export async function initAnswers({
       }
       command.push(answer);
     }
-    const check = (await ask('CI checks to wait for, comma separated (blank = local only):'))
+    const check = suppliedChecks ?? (await ask('CI checks to wait for, comma separated (blank = local only):'))
       .split(',')
       .map((name) => name.trim())
       .filter(Boolean);
-    const machine = /^m/i.test(await ask('Share the config in the repo, or keep it on this machine? (repo/machine) [repo]:'));
-    const noPrTemplate = !machine && /^n/i.test(await ask('Add the PR template? (Y/n):'));
+    const machine = suppliedMachine ?? /^m/i.test(await ask('Share the config in the repo, or keep it on this machine? (repo/machine) [repo]:'));
+    const noPrTemplate = skipTemplate || machine || /^n/i.test(await ask('Add the PR template? (Y/n):'));
     return {
       command,
       check,
@@ -89,6 +80,6 @@ export async function initAnswers({
       noPrTemplate,
     };
   } finally {
-    close();
+    terminal.close();
   }
 }

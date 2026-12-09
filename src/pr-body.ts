@@ -8,13 +8,20 @@ const BLOCK = /(<!-- deslop:begin -->)[\s\S]*?(<!-- deslop:end -->)/;
 export const PR_BODY_PROMPT = `The intent above is this PR's body. If it needs edits (a template section is missing, a claim has no evidence line, or text no longer matches the diff), write the full suggested body into the findings file between a line ${BODY_START} and a line ${BODY_END}. Keep the author's wording where it still holds and change only what is needed. Leave the markers out when the body needs no edit. A claim with no evidence line is also a finding.`;
 export const PR_TRY_PROMPT = `You may add Evidence lines for what you tried, each ending with "(deslop try)", to the suggested PR body between ${BODY_START} and ${BODY_END} in the findings file; when there is no suggested body yet, start it from the PR body in the intent.`;
 
-export function splitPrBody({ findings }: { findings: string }) {
-  const start = findings.lastIndexOf(BODY_START);
-  const end = findings.indexOf(BODY_END, start);
-  if (start < 0 || end < 0) return { findings };
+function splitPrBody({ findings }: { findings: string }) {
+  const blocks = new RegExp(
+    '^' + BODY_START + '[ \t]*\\r?\\n([\\s\\S]*?)^' + BODY_END + '[ \\t]*\\r?$',
+    'gm',
+  );
+  let body: string | undefined;
+  const remaining = findings.replace(blocks, (_, content: string) => {
+    const suggestion = content.trim();
+    if (suggestion) body = suggestion;
+    return '';
+  });
   return {
-    findings: `${findings.slice(0, start)}${findings.slice(end + BODY_END.length)}`.replace(/\n{3,}/g, '\n\n').trim(),
-    body: findings.slice(start + BODY_START.length, end).trim(),
+    findings: remaining === findings ? findings : remaining.trim(),
+    body,
   };
 }
 function deslopLines({ data }: { data: RunData }) {
