@@ -17,8 +17,8 @@ Apache-2.0 licensed.
 
 ## Pinned or always latest
 
-Each passing push to `main` publishes `deslop.tgz` under the next patch tag (`v0.1.1`, `v0.1.2`, ...).
-The packed package uses that version, so `deslop --version` matches the release. Releases queue in one workflow concurrency group, without canceling older pushes. The workflow finds the highest existing `vX.Y.Z` tag and bumps its patch number; with none, it bumps the version in `package.json`. It tags the pushed commit without committing version changes back to `main`.
+A release publishes `deslop.tgz` under a `vX.Y.Z` tag when the owner merges a release PR. That PR bumps `package.json` to the version the pending [changesets](https://github.com/changesets/changesets) call for, and its description becomes the [release notes](https://github.com/leonardourci/deslop/releases), which are the changelog. Merging anything else publishes nothing.
+The packed package uses that version, so `deslop --version` matches the release. Releases queue in one workflow concurrency group, without canceling older pushes.
 Published assets and tags are never replaced by the workflow. Legacy `v0.1.0-<full commit SHA>` releases remain installable. Pick a tag from [Releases](https://github.com/leonardourci/deslop/releases) to pin an install.
 
 - Global latest: rerun the installer above to update. It resolves the latest tag through the public GitHub API, downloads that tag's tarball to a temporary folder, installs the local tarball and removes the download. It needs no `gh` login and works on npm 11 and 12 without enabling remote or git dependencies.
@@ -176,7 +176,9 @@ Local checks run in order on the evolving tree. After each command, deslop commi
 
 Run `npm ci`, `npm run lint`, `npm run typecheck` and `npm test`. `npm run lint:fix` applies safe layout fixes. Source and tests are TypeScript that Node runs directly, so they use only erasable syntax and `.ts` import paths. The installed command and the fallback lint worker start from JavaScript entries in `bin/` that load the TypeScript through jiti (see [the spec](docs/spec.md#lint-and-type-checking)). The configured deslop commands and CI run lint, type checking and tests on Node 22.18 and 24.
 
-`node --test tests/release.test.ts` runs the workflow's publish script against a temporary bare Git repository. It verifies consecutive versions, numeric tag ordering and prerelease exclusion, then installs the `v0.1.1` pin and checks `deslop --version`. GitHub and curl use local stand-ins. npm resolves package dependencies through the registry using a temporary cache.
+Every PR adds a changeset: run `npx changeset`, pick patch or minor, and write one line saying what changes for users. For a PR users will not notice (docs, tests, CI), run `npx changeset add --empty`. The `Changeset` check fails a PR that has neither.
+
+`node --test tests/release.test.ts` versions a changeset and runs the workflow's publish script against a temporary bare Git repository. It verifies that only a version bump with written notes publishes, then installs that pin and checks `deslop --version`. GitHub and curl use local stand-ins. npm resolves package dependencies through the registry using a temporary cache.
 
 Contributor reviews follow [the repository skill](.agents/skills/review/SKILL.md) and the three
 shipped skills. CodeRabbit is an on-demand challenger requested by Hydra; automatic reviews are off.
