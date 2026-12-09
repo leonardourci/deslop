@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, rmSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fixture } from './fixtures.ts';
@@ -118,7 +118,7 @@ test('publication outage preserves proof until a red verdict', (t) => {
   f.save(s);
   pass(f.call('run', '--reviewer', 'fixture'));
   pass(f.call('status'));
-  assert.equal(f.load().calls.length, 2);
+  assert.equal(f.load().calls.length, 1);
 });
 
 test('a fix turn without edits ends red without rerunning checks', (t) => {
@@ -354,6 +354,38 @@ test('large changed files are listed with bounded additional contents', (t) => {
   );
 });
 
+test('renamed files show only their changed lines, even past git rename limits', (t) => {
+  const f = fixture(t);
+  mkdirSync(join(f.root, 'old'));
+  for (let index = 0; index < 1100; index++)
+    writeFileSync(join(f.root, 'old', `file-${index}.js`), `// module ${index}\n${'export const value = 1;\n'.repeat(20)}`);
+  f.git('add', '.');
+  f.git('commit', '-m', 'add modules');
+  f.git('switch', '-c', 'move');
+  mkdirSync(join(f.root, 'new'));
+  for (let index = 0; index < 1100; index++)
+    renameSync(join(f.root, 'old', `file-${index}.js`), join(f.root, 'new', `file-${index}.ts`));
+  writeFileSync(join(f.root, 'new', 'file-7.ts'), `// module 7\n// moved on purpose\n${'export const value = 1;\n'.repeat(20)}`);
+  f.commit();
+  pass(f.call('run', '--reviewer', 'fixture', '--base', 'change'));
+  const { prompt } = f.load().calls[0];
+  assert.match(prompt, /old\/file-3\.js -> new\/file-3\.ts: renamed, content unchanged/);
+  assert.match(prompt, /^\+\/\/ moved on purpose$/m);
+  assert.match(prompt, /new\/file-7\.ts:2: \/\/ moved on purpose/);
+  assert.doesNotMatch(prompt, /new\/file-3\.ts:1:/);
+  assert.ok(prompt.length < 200_000, `prompt has ${prompt.length} characters`);
+});
+
+test('an oversized file diff is omitted and left for the agent to read', (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.root, 'generated.txt'), 'line\n'.repeat(20000));
+  f.commit();
+  pass(f.call('run', '--reviewer', 'fixture'));
+  const { prompt } = f.load().calls[0];
+  assert.match(prompt, /generated\.txt: \+20000 -0, diff omitted; read the file/);
+  assert.doesNotMatch(prompt, /^\+line$/m);
+});
+
 test('CLI help, version and equals options work and irrelevant options fail', (t) => {
   const f = fixture(t);
   for (const args of [['-h'], ['help'], ['--version']]) pass(f.call(...args));
@@ -384,16 +416,12 @@ test('red rerun removes a previous note and publishes failure together', (t) => 
   f.push();
   pass(f.call('run', '--reviewer', 'fixture'));
   const s = f.load();
-  s.actions = [
+  s.checks = [
     {
-      checks: [
-        {
-          id: 1,
-          name: 'Tests',
-          status: 'completed',
-          conclusion: 'failure',
-        },
-      ],
+      id: 1,
+      name: 'Tests',
+      status: 'completed',
+      conclusion: 'failure',
     },
   ];
   f.save(s);

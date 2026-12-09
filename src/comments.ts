@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import ts from 'typescript';
-import { git } from './process.ts';
+import type { FileDiff } from './diff.ts';
 import { regularFile } from './scope.ts';
 
 type CommentSyntax = {
@@ -89,40 +89,22 @@ function prefixedComments(text: string, syntax: CommentSyntax) {
   return comments;
 }
 
-async function addedLineRanges({
-  cwd,
-  base,
-  head,
-  path,
-}: {
-  cwd: string;
-  base: string;
-  head: string;
-  path: string;
-}) {
-  const diff = await git({
-    cwd,
-    args: ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--unified=0', '--inter-hunk-context=0', base, head, '--', `:(literal)${path}`],
-  });
-  return [...diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)].map((match) => ({
-    start: Number(match[1]),
-    end: Number(match[1]) + Number(match[2] ?? 1),
-  }));
-}
-
-export async function reviewedComments({
+export function reviewedComments({
   cwd,
   paths,
-  base,
-  head,
+  files,
 }: {
   cwd: string;
   paths: string[];
-  base?: string;
-  head: string;
+  files?: FileDiff[];
 }) {
+  const added = files && new Map(
+    files
+      .filter((file) => !file.pureRename)
+      .map((file) => [file.path, file.addedLines]),
+  );
   const comments: string[] = [];
-  for (const path of [...paths].sort()) {
+  for (const path of [...(added ? added.keys() : paths)].sort()) {
     const javaScriptOrTypeScript = /\.[cm]?[jt]sx?$/i.test(path);
     const syntax = commentSyntax[extname(path).toLowerCase()];
     if (!javaScriptOrTypeScript && !syntax) continue;
@@ -137,17 +119,9 @@ export async function reviewedComments({
     const found = javaScriptOrTypeScript
       ? typescriptComments(path, text)
       : prefixedComments(text, syntax);
-    if (!found.length) continue;
-    const added = base
-      ? await addedLineRanges({
-        cwd,
-        base,
-        head,
-        path,
-      })
-      : undefined;
+    const ranges = added?.get(path);
     for (const comment of found)
-      if (!added || added.some(({
+      if (!ranges || ranges.some(({
         start,
         end,
       }) => comment.line >= start && comment.line < end))

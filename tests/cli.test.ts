@@ -367,7 +367,7 @@ test('the try step exercises the change after green checks, fixes what breaks an
   const next = f.load();
   next.actions = [{}, { unfixed: 'search still crashes on é' }];
   f.save(next);
-  const red = f.call('run', '--intent', intent, '--reviewer', 'fixture');
+  const red = f.call('run', '--fresh', '--intent', intent, '--reviewer', 'fixture');
   assert.equal(red.status, 1);
   assert.match(red.stdout, /check: try fail/);
   assert.match(red.stdout, /unfixed:\nsearch still crashes on é/);
@@ -579,7 +579,7 @@ test('providers deny git tools, retain sessions, detect hosted Codex and apply m
   assert.ok(calls[2].args.includes('permissions.deslop.network.enabled=true'));
   assert.ok(calls[2].args.includes('session-fixture'));
   assert.equal(calls[0].parent, undefined);
-  passed(f.call('run', '--reviewer', 'claude'));
+  passed(f.call('run', '--fresh', '--reviewer', 'claude'));
   const [claude, claudeTry] = f.load().calls.slice(-2);
   assert.ok(claudeTry.args.includes('Read,Glob,Grep,Edit,Write,Bash'));
   assert.ok(claude.args.includes('Read,Glob,Grep,Edit,Write'));
@@ -780,7 +780,7 @@ test('the prompt opens with the intent file, else the open PR description, else 
   delete pr.pr;
   f.save(pr);
   f.git('switch', '-c', 'feature/login');
-  passed(f.call('run', '--reviewer', 'fixture', '--local'));
+  passed(f.call('run', '--fresh', '--reviewer', 'fixture', '--local'));
   assert.match(f.load().calls.at(-1).prompt, /^No intent was supplied with this review, so every code smell is unasked\./);
   assert.deepEqual(
     f.runs().map((run) => run.intent).sort((a, b) => a.source.localeCompare(b.source)),
