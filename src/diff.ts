@@ -11,6 +11,7 @@ export type FileDiff = {
   added: number;
   removed: number;
   addedLines: LineRange[];
+  changedLines: LineRange[];
   text: string;
 };
 
@@ -47,7 +48,7 @@ function unquote(value: string) {
   }
   return Buffer.from(bytes).toString('utf8');
 }
-function headerPath(line: string, prefix: string) {
+export function headerPath(line: string, prefix: string) {
   const path = unquote(line.slice(prefix.length).replace(/\t$/, ''));
   return path === '/dev/null' ? undefined : path.replace(/^[ab]\//, '');
 }
@@ -56,6 +57,7 @@ function parseFile(text: string): FileDiff {
   let oldPath: string | undefined, newPath: string | undefined, renamed = false, hunks = false;
   let added = 0, removed = 0, line = 0;
   const addedLines: LineRange[] = [];
+  const removedAt: LineRange[] = [];
   for (const current of lines) {
     if (hunks) {
       const header = current.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
@@ -69,7 +71,13 @@ function parseFile(text: string): FileDiff {
           end: line + 1,
         });
         line++;
-      } else if (current.startsWith('-')) removed++;
+      } else if (current.startsWith('-')) {
+        removed++;
+        removedAt.push({
+          start: line,
+          end: line,
+        });
+      }
       else if (current.startsWith(' ')) line++;
       continue;
     }
@@ -96,6 +104,7 @@ function parseFile(text: string): FileDiff {
     added,
     removed,
     addedLines,
+    changedLines: [...addedLines, ...removedAt],
     text,
   };
 }

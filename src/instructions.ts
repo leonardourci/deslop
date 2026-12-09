@@ -16,7 +16,7 @@ const aliases = {
   writing: 'kill-ai-slop',
 };
 const testKinds = new Set(['test', 'tests']);
-const testFile = picomatch(
+export const testFile = picomatch(
   [
     '**/*.{test,spec}.*',
     '**/{test,tests,__tests__,spec,specs}/**',
