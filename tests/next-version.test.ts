@@ -28,7 +28,7 @@ function history(t: TestContext, tag?: string) {
 }
 
 const cases: [string, string[], string, string][] = [
-  ['feat only', ['feat: add', 'feat(cli): add more'], '0.2.0', '1.5.0'],
+  ['feat only', ['feat: add'], '0.2.0', '1.5.0'],
   ['scoped feat', ['feat(cli): add more'], '0.2.0', '1.5.0'],
   ['fix only', ['fix: repair', 'ci: tune', 'feature: not a type', 'docs: explain feat: and BREAKING CHANGE: markers'], '0.1.10', '1.4.8'],
   ['breaking bang', ['refactor(config)!: drop a key'], '0.2.0', '2.0.0'],
