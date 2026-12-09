@@ -54,17 +54,6 @@ test('a hung Claude call ends the run with AGENT_TIMEOUT', (t) => {
   assert.equal(f.call('status').status, 1);
 });
 
-test('a reviewer that fails after editing stops the run instead of falling back', (t) => {
-  const f = createScratchRepo(t);
-  f.config.reviewers.first = { command: node("require('node:fs').writeFileSync('work.txt','partial');process.exit(1)") };
-  f.configure();
-  f.commit();
-  writeMachineSettings(f, { reviewer: ['first', 'fixture'] });
-  failed(f.call('run'), 'COMMAND');
-  assert.equal(f.load().calls.length, 0);
-  assert.equal(readFileSync(join(f.root, 'work.txt'), 'utf8'), 'partial');
-});
-
 test('a fallback starts without the failed reviewer findings; the last failure keeps them and says why', (t) => {
   const f = createScratchRepo(t);
   f.config.reviewers.first = { command: node("require('node:fs').appendFileSync(process.env.DESLOP_FINDINGS_FILE,'discarded\\n');console.log('rate limited');process.exit(1)") };

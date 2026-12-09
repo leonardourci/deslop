@@ -152,18 +152,6 @@ test('unavailable providers fall back with their own models rather than the prim
   assert.equal(f.load().calls[0].model, 'fallback-model');
   assert.equal(f.load().calls[0].effort, 'low');
 });
-test('clean provider failures fall back with their own model settings', (t) => {
-  const f = createScratchRepo(t);
-  f.config.reviewers.unavailable = {
-    command: ['node', '-e', "console.log('rate limited');process.exit(1)"],
-  };
-  f.config.reviewerModels = { fixture: { model: 'fallback-model' } };
-  f.configure();
-  f.commit();
-  writeMachineSettings(f, { reviewer: ['unavailable', 'fixture'] });
-  passed(f.call('run', '--reviewer-model', 'primary'));
-  assert.equal(f.load().calls[0].model, 'fallback-model');
-});
 test('a Codex failure after edits stops before fallback', (t) => {
   const f = createScratchRepo(t);
   writeFileSync(

@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { repoKey } from '../../../src/config.ts';
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 import { passed } from '../../helpers/run-deslop.ts';
 
@@ -53,14 +52,14 @@ test('machine skill overrides win over repo settings without changing the tree',
   };
   f.configure();
   f.commit();
+  f.git('remote', 'add', 'origin', join(f.home, 'example', 'project.git'));
   const localSkill = (repo, name, text) => {
     const folder = join(f.home, '.deslop', 'repos', repo, 'skills', name);
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'SKILL.md'), text);
   };
-  const repo = repoKey({ root: realpathSync(f.root) });
-  localSkill(repo, 'kill-ai-slop', 'Per-repo cleanup rules');
-  localSkill(repo, 'review-code', 'Per-repo correctness rules');
+  localSkill('example--project', 'kill-ai-slop', 'Per-repo cleanup rules');
+  localSkill('example--project', 'review-code', 'Per-repo correctness rules');
   localSkill('other', 'kill-ai-slop', 'Other repo cleanup rules');
   writeFileSync(join(f.home, 'local-review.md'), 'Machine correctness rules');
   const overrides = join(f.home, 'instructions.json');
