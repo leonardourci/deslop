@@ -123,6 +123,34 @@ const SHAPE = {
   commits: ['commit'],
   newFiles: ['new.test.js'],
   findings: 'the agent findings text, verbatim',
+  review: {
+    reusedFrom: 'commit whose passed review this run reused',
+    record: '/path/to/that/record.json',
+  },
+  cost: {
+    calls: [
+      {
+        call: 'review|check-fix 1|try',
+        provider: 'codex',
+        model: 'model name',
+        tokens: {
+          in: 70000,
+          cached: 410000,
+          out: 2300,
+        },
+        usd: 0.16,
+      },
+    ],
+    total: {
+      tokens: {
+        in: 70000,
+        cached: 410000,
+        out: 2300,
+      },
+      usd: 0.16,
+      partial: false,
+    },
+  },
   try: {
     mode: 'code|ui',
     source: 'kind|intent',
@@ -418,7 +446,7 @@ async function main({
   );
   const command = args[0] && !args[0].startsWith('-') ? args.shift() : 'run';
   const options: CliOptions = {};
-  const booleans = ['local', 'detach', 'publish', 'help', 'version', 'no-pr-template'];
+  const booleans = ['local', 'detach', 'fresh', 'publish', 'help', 'version', 'no-pr-template'];
   const values = [
     'base',
     'intent',
@@ -465,7 +493,7 @@ async function main({
   if (command === 'help') options.help = true;
   if (options.help) {
     console.log(
-      'deslop [run] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop init [--config file | --command name=command --check name] [--no-pr-template]\ndeslop status [--publish]\ndeslop stop\ndeslop skill copy <name>\ndeslop shape',
+      'deslop [run] [--fresh] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop init [--config file | --command name=command --check name] [--no-pr-template]\ndeslop status [--publish]\ndeslop stop\ndeslop skill copy <name>\ndeslop shape',
     );
     return;
   }
@@ -474,7 +502,7 @@ async function main({
     'agentTimeoutMinutes',
   ];
   const allowed = {
-    run: runOptions,
+    run: [...runOptions, 'fresh'],
     clean: runOptions,
     init: ['config', 'command', 'check', 'noPrTemplate'],
     status: ['publish'],

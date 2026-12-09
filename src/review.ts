@@ -6,6 +6,7 @@ import { execute, DeslopError } from './process.ts';
 import { codexFilesystem, claudeEdits } from './scope.ts';
 import { editorContract } from './editor-contract.ts';
 import { agentTimeoutDelay } from './config.ts';
+import { agentUsage } from './cost.ts';
 import type { Config, Scope, Session, Settings } from './types.ts';
 
 export function runningAgent({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}) {
@@ -361,12 +362,24 @@ export async function review({
           sessionId = reported;
         }
       }
+      const {
+        sessionUsd,
+        ...usage
+      } = agentUsage({
+        provider,
+        output,
+        model: choice.model,
+        settings,
+        previousSessionUsd: session?.id ? session.costUsd : 0,
+      });
       return {
         output,
+        usage,
         session: {
           provider,
           id: sessionId,
           choice,
+          costUsd: sessionUsd,
         },
       };
     } catch (error) {

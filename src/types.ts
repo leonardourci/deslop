@@ -28,10 +28,36 @@ export type Config = {
   fallbackLint?: boolean;
   tryNotes?: string;
 };
+export type Price = {
+  in: number;
+  cached: number;
+  out: number;
+};
 export type Settings = {
   reviewer?: string | string[];
   reviewerModels?: Record<string, ModelChoice>;
   agentTimeoutMinutes?: number;
+  prices?: Record<string, Price>;
+};
+export type Tokens = {
+  in: number;
+  cached: number;
+  out: number;
+};
+export type AgentCost = {
+  call: string;
+  provider: string;
+  model?: string;
+  tokens?: Tokens;
+  usd: number | null;
+};
+export type Cost = {
+  calls: AgentCost[];
+  total: {
+    tokens: Tokens;
+    usd: number | null;
+    partial: boolean;
+  };
 };
 export type Selection = {
   kinds: string[];
@@ -51,6 +77,7 @@ export type Session = {
   provider: string;
   id?: string;
   choice?: ModelChoice;
+  costUsd?: number;
   commits?: string[];
   context?: {
     findings: string;
@@ -74,6 +101,7 @@ export type RunOptions = {
   reviewerEffort?: string;
   agentTimeoutMinutes?: number;
   detach?: boolean;
+  fresh?: boolean;
   onStart?: (started: {
     id: string;
     file: string;
@@ -87,6 +115,7 @@ export type LiveRun = {
   startedAt: string;
   updatedAt: string;
   record?: string;
+  cost?: Cost;
   error?: {
     code: string;
     message: string;
@@ -124,6 +153,11 @@ export type RunData = {
   commits: string[];
   newFiles: string[];
   findings: string;
+  review?: {
+    reusedFrom: string;
+    record?: string;
+  };
+  cost?: Cost;
   try?: {
     mode: TryMode;
     source: 'kind' | 'intent';

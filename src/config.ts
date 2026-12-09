@@ -292,7 +292,7 @@ export function loadSettings({ home }: { home: string }): Settings {
   if (
     !object(settings) ||
     Object.keys(settings).some(
-      (key) => !['reviewer', 'reviewerModels', 'agentTimeoutMinutes'].includes(key),
+      (key) => !['reviewer', 'reviewerModels', 'agentTimeoutMinutes', 'prices'].includes(key),
     )
   )
     fail('Unsupported machine settings');
@@ -305,6 +305,19 @@ export function loadSettings({ home }: { home: string }): Settings {
   if (settings.agentTimeoutMinutes !== undefined)
     agentTimeoutDelay({ minutes: settings.agentTimeoutMinutes });
   validateModels({ models: settings.reviewerModels });
+  if (
+    settings.prices !== undefined &&
+    (!object(settings.prices) ||
+      !Object.values(settings.prices).every(
+        (price) =>
+          object(price) &&
+          Object.keys(price).length === 3 &&
+          ['in', 'cached', 'out'].every(
+            (key) => typeof price[key] === 'number' && Number.isFinite(price[key]) && price[key] >= 0,
+          ),
+      ))
+  )
+    fail('prices must map models to {"in", "cached", "out"} dollars per million tokens');
   return settings;
 }
 async function repoSkills({ root }: { root: string }) {

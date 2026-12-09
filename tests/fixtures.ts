@@ -117,8 +117,11 @@ process.stdin.on('end', () => {
   if (action.findings) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, action.findings);
   fs.writeFileSync(path, JSON.stringify(state));
   const args = process.argv.slice(2);
-  if (args.includes('--json')) console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
-  else if (args.includes('--output-format')) console.log(JSON.stringify({ result: '', session_id: 'session-fixture' }));
+  if (args.includes('--json')) {
+    console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
+    if (action.usage) console.log(JSON.stringify({ type: 'turn.completed', usage: action.usage }));
+  }
+  else if (args.includes('--output-format')) console.log(JSON.stringify({ result: '', session_id: 'session-fixture', ...action.envelope }));
   else console.log(JSON.stringify({ sessionId: 'session-fixture' }));
 });`;
   writeFileSync(agent, agentSource, { mode: 0o755 });
