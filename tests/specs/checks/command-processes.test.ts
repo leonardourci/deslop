@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
+import { running } from '../../helpers/is-process-running.ts';
+
+function checkScript(t, script: string) {
+  const f = createScratchRepo(t);
+  f.config.checkFixAttempts = 0;
+  f.configure();
+  writeFileSync(join(f.root, 'check.cjs'), script);
+  f.commit();
+  return f;
+}
+
+test('a command that hangs is ended with its children and fails as a timeout', async (t) => {
+  const f = checkScript(t, `const fs=require('node:fs');
+const child=require('node:child_process').spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(process.argv[1],String(process.pid));setInterval(()=>{},1000)",process.env.HOME+'/child'],{stdio:'inherit'});
+process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`);
+  // Shortens only the 15 minute command limit.
+  const preload = join(f.home, 'short-limit.cjs');
+  writeFileSync(preload, `const original=setTimeout;global.setTimeout=(fn,ms,...args)=>original(fn,ms===900000?3000:ms,...args);`);
+  f.env.NODE_OPTIONS = `--require=${preload}`;
+  const result = f.call('run', '--reviewer', 'fixture');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(readFileSync(f.runs()[0].checks[0].log, 'utf8'), /timed out/);
+  const pid = Number(readFileSync(join(f.home, 'child'), 'utf8'));
+  t.after(() => {
+    if (running(pid)) process.kill(pid, 'SIGKILL');
+  });
+  while (running(pid)) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(f.call('status').status, 1);
+});
+
+test('a multibyte character split across output chunks is reported intact', (t) => {
+  const f = checkScript(t, `process.stdout.write('FAIL caf');process.stdout.write(Buffer.from([0xc3]));setTimeout(()=>{process.stdout.write(Buffer.from([0xa9,0x0a]));process.exitCode=1},50)`);
+  assert.equal(f.call('run', '--reviewer', 'fixture').status, 1);
+  assert.match(readFileSync(f.runs()[0].checks[0].log, 'utf8'), /FAIL café/);
+  assert.match(f.runs()[0].checks[0].failures[0].excerpt, /café/);
+});

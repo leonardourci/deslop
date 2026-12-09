@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { passed } from '../../helpers/run-deslop.ts';
+import { lintFixture, lintCheck } from '../../helpers/enable-fallback-lint.ts';
+
+const multiEntry = {
+  'object.js': 'export const pair = { left: 1, right: 2 };',
+  'pattern.js': 'const {left, right} = {left: 1, right: 2}; export {left, right};',
+  'type.ts': 'export type Pair = { left: number; right: number };',
+  'interface.ts': 'export interface Pair { left: number; right: number }',
+};
+function lintLog(t, files: Record<string, string>, status: number) {
+  const f = lintFixture(t);
+  f.configure();
+  for (const [name, code] of Object.entries(files)) writeFileSync(join(f.root, name), code);
+  f.commit();
+  const result = f.call('run', '--reviewer', 'fixture');
+  assert.equal(result.status, status, result.stdout + result.stderr);
+  return {
+    f,
+    log: readFileSync(lintCheck(f).log, 'utf8'),
+  };
+}
+// The report groups messages under each file path.
+const section = (log: string, name: string) => log.split('\n\n').find((part) => part.includes(`/${name}\n`)) ?? '';
+
+test('shipped rules reject multi-entry lines, unused names and em dashes', (t) => {
+  const dash = String.fromCharCode(0x2014);
+  const { log } = lintLog(t, {
+    ...multiEntry,
+    'unused.js': "import unused from 'node:fs'; const extra = 1;",
+    'words.js': `export const text = '${dash}'; export const template = \`${dash}\`; // ${dash}`,
+  }, 1);
+  for (const name of Object.keys(multiEntry))
+    assert.match(section(log, name), /deslop\/entries-on-lines/, name);
+  assert.equal(section(log, 'unused.js').match(/no-unused-vars/g).length, 2);
+  assert.equal(section(log, 'words.js').match(/deslop\/no-em-dash/g).length, 3);
+});
+
+test('single-entry objects and TypeScript overloads pass', (t) => {
+  const { f } = lintLog(t, {
+    'one.js': 'export const one = { value: 1 };',
+    'overload.ts': 'export function value(x: string): string;\nexport function value(x: number): number;\nexport function value(x: string | number) { return x; }',
+  }, 0);
+  assert.equal(lintCheck(f).ok, true);
+});
+
+test('eslint --fix with the shipped config splits multi-entry lines', (t) => {
+  const f = lintFixture(t);
+  for (const [name, code] of Object.entries(multiEntry)) writeFileSync(join(f.root, name), code);
+  const project = fileURLToPath(new URL('../../..', import.meta.url));
+  passed(spawnSync(process.execPath, [
+    join(project, 'node_modules/eslint/bin/eslint.js'),
+    '--config',
+    join(project, 'eslint/default.config.ts'),
+    '--fix',
+    ...Object.keys(multiEntry),
+  ], {
+    cwd: f.root,
+    encoding: 'utf8',
+  }));
+  for (const name of Object.keys(multiEntry))
+    assert.match(readFileSync(join(f.root, name), 'utf8'), /\n\s+left/, name);
+});
