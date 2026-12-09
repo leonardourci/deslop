@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -257,6 +258,20 @@ function validateInstructions({
       fail(`Missing instructions file: ${name}`);
   }
 }
+// Keyed by owner and name so two checkouts of different repos with the same name never share machine state.
+export function repoKey({
+  origin,
+  root
+}: {
+  origin?: string | null;
+  root: string;
+}) {
+  const parts = origin?.replace(/\.git\/?$/, '').split(/[/:]/).filter(Boolean) ?? [];
+  const key = parts.length >= 2
+    ? parts.slice(-2).join('-')
+    : `${basename(root)}-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`;
+  return key.replace(/[^\w.-]+/g, '-');
+}
 export async function locations({ cwd }: { cwd: string }) {
   const root = await git({
     cwd,
@@ -282,7 +297,10 @@ export async function locations({ cwd }: { cwd: string }) {
     root,
     common,
     home,
-    repoHome: join(home, 'repos', basename(origin || root).replace(/\.git$/, '')),
+    repoHome: join(home, 'repos', repoKey({
+      origin,
+      root,
+    })),
     lock,
   };
 }
