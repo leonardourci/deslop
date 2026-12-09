@@ -31,7 +31,7 @@ function pullRequest(t, {
   return f;
 }
 const run = (f) => f.call('run', '--base', 'review-base', '--reviewer', 'fixture');
-const layout = (f) => f.runs()[0].checks.find((check) => check.name === 'deslop test layout');
+const layout = (f) => f.runs().at(-1).checks.find((check) => check.name === 'deslop test layout');
 function rejected(f, paths: string[]) {
   const result = run(f);
   assert.equal(result.status, 1, result.stdout + result.stderr);
@@ -80,9 +80,7 @@ test('editing an old test outside a spec folder fails; leaving or only moving on
   assert.equal(layout(f), undefined);
   write(f, { 'src/edited.test.js': `${spec}${spec}` });
   f.commit();
-  const result = run(f);
-  assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(readFileSync(f.runs().at(-1).checks.at(-1).log, 'utf8'), /^FAIL src\/edited\.test\.js: a test outside/);
+  rejected(f, ['src/edited.test.js']);
 });
 
 test('a helper that defines tests, or is named like one, fails', (t) => {
@@ -124,5 +122,5 @@ test('testLayout moves the spec and helper folders for other layouts', (t) => {
   assert.match(f.load().calls[0].prompt, /behavior specs match apps\/\*\/tests\/specs\/\*\/\*\* or tests\/\*\/test_\*\.py; shared test helpers match apps\/\*\/tests\/support\/\*\*\./);
   write(f, { 'tests/specs/login/password.test.js': spec });
   f.commit();
-  assert.equal(run(f).status, 1);
+  rejected(f, ['tests/specs/login/password.test.js']);
 });

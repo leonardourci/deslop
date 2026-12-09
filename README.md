@@ -107,16 +107,6 @@ Custom providers use `reviewers.<name>.command` as an argv array and receive the
 
 Deslop runs a fallback ESLint pass on changed JS/TS files when the selected commands and active CI do not already name lint. An optional CI lint check does not suppress the fallback under `--local`. It uses the repository's ESLint config when present, otherwise the shipped recommended and house rules: no unused variables/imports, no em dashes in strings/comments, and separate lines for multi-entry objects, patterns and type literals. Set `fallbackLint: false` to disable the fallback, including when an opaque command already lints.
 
-### Test layout
-
-Deslop treats tests as behavior specs: one folder per feature under `tests/specs/<feature>/`, with shared helpers in `tests/helpers/`. On every run it checks the test files the PR adds or edits, and the `deslop test layout` check fails on a test outside a feature spec folder or a helper that defines tests. Older tests are left alone until someone edits them. The check is on by default; other layouts move the folders with `testLayout`:
-
-```json
-{ "testLayout": { "specs": ["apps/*/tests/specs/*/**"], "helpers": ["apps/*/tests/helpers/**"] } }
-```
-
-See [docs/testing.md](docs/testing.md) for the whole rule.
-
 For machine-only skill changes, set `DESLOP_INSTRUCTIONS` to a JSON file outside the repo. Values are paths relative to that JSON file, or `false`; each entry overrides just that skill:
 
 ```json
@@ -127,6 +117,16 @@ For machine-only skill changes, set `DESLOP_INSTRUCTIONS` to a JSON file outside
 ```
 
 The test audit checks important changed behavior through the public surface, with assertions that survive renaming constants, functions and files. It rejects tests that grep source text, takes expected values from an independent oracle rather than the code under test, wants regression tests that fail before the fix, and asks before deleting or weakening a test. It keeps tests as behavior specs in the repository's test layout, with a fix editing its feature's spec. It skips properties guaranteed by the type checker, wiring, configuration and framework behavior. It folds new coverage into existing related tests first: a new login field goes in the existing login-flow test. Flaky tests are rewritten deterministically, without retries, sleeps or longer timeouts, or proposed for deletion when unnecessary. Missing coverage matters only for real user/caller behavior, such as a new branch, failure path or boundary; it does not chase coverage numbers or demand evidence the tool cannot produce.
+
+### Test layout
+
+Deslop treats tests as behavior specs: one folder per feature under `tests/specs/<feature>/`, with shared helpers in `tests/helpers/`. On every run it checks the test files the PR adds or edits, and the `deslop test layout` check fails on a test outside a feature spec folder or a helper that defines tests. Older tests are left alone until someone edits them. The check is on by default; other layouts move the folders with `testLayout`:
+
+```json
+{ "testLayout": { "specs": ["apps/*/tests/specs/*/**"], "helpers": ["apps/*/tests/helpers/**"] } }
+```
+
+See [docs/testing.md](docs/testing.md) for the whole rule.
 
 ## PR body and second review
 

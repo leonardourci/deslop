@@ -1195,7 +1195,7 @@ async function reviewRun({
           cwd,
           base: info.base,
           config,
-          file: join(dir, `checks-${data.checks.length + checks.length}-layout.log`),
+          file: join(dir, `checks-${data.checks.length}-layout.log`),
         });
         if (layout) checks.push(layout);
         data.checks.push(...checks);

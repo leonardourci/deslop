@@ -258,10 +258,9 @@ export function instructionsFor({
       instructions: config.instructions,
     }),
   };
-  const skills = selection.instructions
-    .filter((name) => paths[name] !== false)
-    .map((name) => `${name}:\n${readFileSync(paths[name], 'utf8')}`);
-  if (selection.instructions.some((name) => ['review-code', 'audit-tests'].includes(name)))
+  const enabled = selection.instructions.filter((name) => paths[name] !== false);
+  const skills = enabled.map((name) => `${name}:\n${readFileSync(paths[name], 'utf8')}`);
+  if (enabled.some((name) => ['review-code', 'audit-tests'].includes(name)))
     skills.push(testLayoutRule({ config }));
   return skills.join('\n\n');
 }

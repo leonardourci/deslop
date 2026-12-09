@@ -22,7 +22,7 @@ const testName = picomatch(
 const definesTests =
   /^[ \t]*(?:(?:test|it|describe)(?:\.(?:only|skip|todo|each|concurrent|serial))*\s*[(`]|(?:async )?def test_|func Test[A-Z_])/m;
 
-export function testLayout({ config }: { config: Pick<Config, 'testLayout'> }) {
+function testLayout({ config }: { config: Pick<Config, 'testLayout'> }) {
   return {
     ...DEFAULT_LAYOUT,
     ...config.testLayout,
