@@ -30,3 +30,13 @@ If the branch diff is unchanged since a passed run (for example after merging ma
 - `.deslop/runs/<id>/run.json`: the live run file (status, step, record path, cost, questions).
 - The review record path is in the summary under `details:`. Run `deslop shape` before reading a large one.
 - `git notes --ref=deslop show HEAD`: the proof note.
+
+## Setup
+
+Set a repository up without prompts: `deslop init --command lint="npm run lint" --command tests="npm test"`. Add `--check "CI name"` for each CI check to wait for; without one, proof stays a local git note. Add `--machine` to keep the config on this machine instead of committing `deslop.config.json`, and `--no-pr-template` to skip the template. A missing or bad flag errors with the fix.
+
+## PR body
+
+When the PR body is the intent, the run may suggest a new body (`pr body: suggested` in the summary, `prBody.suggested` in the record). Apply it yourself with `gh pr edit --body-file`, unless the repository sets `"prBody": "apply"`. Keep human sections short; the folded deslop section is for agents.
+
+Pass `--re-review` for a risky change to get a second review after the first one's fixes.

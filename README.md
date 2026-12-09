@@ -6,7 +6,7 @@ Requires Node 22.18+, npm, Git and a signed-in Codex, Claude or configured custo
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/leonardourci/deslop/main/docs/install.sh | sh
-deslop init --command tests="npm test" --check "Tests"
+deslop init   # asks; agents pass --command tests="npm test" [--check "Tests"]
 # Commit your config and work, then:
 deslop
 ```
@@ -38,7 +38,7 @@ Do not use `npm update -g deslop`: it replaces this install with the unrelated `
 - `deslop answer`: apply the owner's answers in the branch's `questions.md` (see [Questions](#questions)), then run the checks and write proof. It refuses when there are commits since the last passed run.
 - `deslop help`: the usage plus the [agent guide](docs/agents.md): exit codes, questions and who answers them, reuse and files.
 - `deslop clean <path>...`: review and fix every tracked file under the given paths in full instead of the branch diff, then run the same checks, commits and proof as `run`. Clean always reviews and is refused on the default branch. The prompt lists the file paths and the agent reads each file itself, so file size does not limit the prompt. One PR per folder keeps reviews small, but nothing enforces it.
-- `deslop init`: write repo config. `--command name="shell command"` and `--check "CI name"` are repeatable. `--config file` imports an existing config. It also writes `.github/pull_request_template.md` with what was asked (the intent), what changed, how it was checked, how to try it, and a folded Intentional slop section. Each intentional item names the file, what is kept and why. Existing templates keep their content and receive only missing sections, including templates in `PULL_REQUEST_TEMPLATE` folders; `--no-pr-template` skips template changes. The template is optional: `--intent` or any PR description works without it. Missing required values prompt in a terminal and name the missing flag otherwise. No workflow is installed.
+- `deslop init`: on a terminal it asks for the commands to run, the CI checks to wait for (blank means local only), whether the config is shared or kept on this machine, and whether to add the PR template. Agents pass the same answers as flags: `--command name="shell command"` (repeatable), optional `--check "CI name"` (repeatable), `--machine` and `--no-pr-template`; a missing or bad flag errors with the fix. Without checks, proof is a local git note with no GitHub status or CI wait. A shared config is the committed `deslop.config.json`; `--machine` writes `~/.deslop/repos/<repo>/config.json` instead and leaves the repository untouched. `--config file` imports an existing config. The PR template is short for humans (What and why, How to try it, Evidence, Where to focus) with a folded "deslop (for agents)" section for the intent, intentional slop and the block deslop fills; existing templates keep their content and receive only missing sections. No workflow or skill is installed.
 - `deslop status`: print the checkout's current or last run (status, step, id and run file), then read the current commit's git note. `--publish` publishes its GitHub commit status if that final commit is pushed.
 - `deslop stop`: stop the checkout's current run and wait for it to end. Its commands and agent are terminated, the checkout is released, its status becomes `stopped` and no proof is written. Edits the agent had not committed stay in the checkout and are listed in the record's `left`.
 - `deslop skill copy <name>`: copy a shipped skill to `.agents/skills/<name>/SKILL.md` so the repo can tweak it. It refuses when that file or the matching `.claude/skills/<name>/SKILL.md` already exists.
@@ -61,7 +61,7 @@ Once the checks pass, deslop can also have the agent try the change to find bugs
 
 Deslop manages no app or browser. It only picks the mode and passes the guidance; the agent uses the repository's own commands. The repo-level `tryNotes` string says how to run the app, for example `"tryNotes": "pnpm web:dev serves port 5173"`.
 
-With several kinds selected, the highest mode applies. A PR can override it in its "How to try this" section. A first line `Try: none`, `Try: code` or `Try: ui` wins over the kind default for that run, and the rest of the section tells the agent what to exercise and with which inputs. Any other `Try:` value stops the run with a usage error. Without the section, the kind default applies.
+With several kinds selected, the highest mode applies. A PR can override it with a line `Try: none`, `Try: code` or `Try: ui` anywhere in its body outside comments; the "How to try it" section tells the agent what to exercise and with which inputs. Any other `Try:` value stops the run with a usage error. Without the section, the kind default applies.
 
 The try turn runs once and resumes the same session after the checks first pass. Commands are allowed, but git and gh are denied and git cannot reach any remote. Scratch files stay in a temporary folder outside the repository, which custom providers get in `DESLOP_TRY_DIR`. The agent fixes bugs by editing existing files; edits are committed as `deslop: fix try findings` and the checks rerun, using the same `checkFixAttempts` budget. A try turn that leaves new files in the repository ends red. What the agent tried and found goes into the review file's findings, and the record's `try` field notes the mode and how many seconds the turn took. A failure it cannot fix ends the run red with a failed `try` check, as a check that still fails after fixes would. Otherwise the checks alone decide the verdict.
 
@@ -115,6 +115,12 @@ For machine-only skill changes, set `DESLOP_INSTRUCTIONS` to a JSON file outside
 ```
 
 The test audit checks important changed behavior through the public surface, with assertions that survive renaming constants, functions and files. It rejects tests that grep source text, takes expected values from an independent oracle rather than the code under test, wants regression tests that fail before the fix, and asks before deleting or weakening a test. It skips properties guaranteed by the type checker, wiring, configuration and framework behavior. It folds new coverage into existing related tests first: a new login field goes in the existing login-flow test. Flaky tests are rewritten deterministically, without retries, sleeps or longer timeouts, or proposed for deletion when unnecessary. Missing coverage matters only for real user/caller behavior, such as a new branch, failure path or boundary; it does not chase coverage numbers or demand evidence the tool cannot produce.
+
+## PR body and second review
+
+When the intent is an open PR's body, the review also suggests a new body when it needs one: a missing template section, a claim with no evidence line, or text the diff no longer matches. The try step can add Evidence lines marked `(deslop try)`. deslop fills the folded deslop block with checks, open questions, cost, the run id and head, and stores the suggestion as `prBody.suggested` in the record. `"prBody": "apply"` replaces the PR body after a green run unless the author changed it meanwhile; `"off"` turns this off. It costs no extra agent call.
+
+`"reReview": true`, or `deslop run --re-review` for one risky change, adds a fresh second review after a review that committed fixes. It costs one more agent call and is off by default.
 
 ## Output and proof
 
