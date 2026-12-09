@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fixture } from './fixtures.ts';
+import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 
 test('the release workflow publishes consecutive versions and the installer pins one', (t) => {
-  const project = fileURLToPath(new URL('..', import.meta.url));
-  const f = fixture(t);
+  const project = fileURLToPath(new URL('../../..', import.meta.url));
+  const f = createScratchRepo(t);
   const root = f.home;
   const remote = join(root, 'remote.git');
   const checkout = f.root;

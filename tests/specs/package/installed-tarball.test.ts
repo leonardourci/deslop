@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { fixture } from './fixtures.ts';
+import { fileURLToPath } from 'node:url';
+import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 
 test('the installed package supplies its review skills and fallback lint', (t) => {
-  const f = fixture(t);
-  const project = fileURLToPath(new URL('..', import.meta.url));
+  const f = createScratchRepo(t);
+  const project = fileURLToPath(new URL('../../..', import.meta.url));
   const packed = spawnSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', f.home], {
     cwd: project,
     encoding: 'utf8',

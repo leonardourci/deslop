@@ -1,52 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, unlinkSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fixture } from './fixtures.ts';
+import { spawn } from 'node:child_process';
+import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
+import { until, started } from '../../helpers/watch-detached-run.ts';
+import { running } from '../../helpers/is-process-running.ts';
 
 const posix = { skip: process.platform === 'win32' };
 
-function running(pid: number) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-async function until(directories: string[], signal: AbortSignal, condition: () => boolean) {
-  const watchers: ReturnType<typeof watch>[] = [];
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const inspect = () => {
-        try {
-          if (condition()) resolve();
-        } catch (error) {
-          reject(error);
-        }
-      };
-      for (const directory of directories)
-        watchers.push(watch(directory, { signal }, inspect).on('error', reject));
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      if (signal.aborted) reject(signal.reason);
-      inspect();
-    });
-  } finally {
-    for (const watcher of watchers) watcher.close();
-  }
-}
-function started(output: string) {
-  const file = output.match(/^run file: (.+)$/m)?.[1];
-  assert.ok(file, output);
-  return {
-    file,
-    run: () => JSON.parse(readFileSync(file, 'utf8')),
-  };
-}
-
 test('a detached run survives its caller dying and reports progress and its verdict in its run file', posix, async (t) => {
-  const f = fixture(t);
+  const f = createScratchRepo(t);
   const gate = join(f.home, 'gate');
   const s = f.load();
   s.actions = [{ block: gate }];
@@ -96,14 +60,16 @@ test('a detached run survives its caller dying and reports progress and its verd
   assert.equal(status.status, 0, status.stdout + status.stderr);
   assert.match(status.stdout, /^run: passed at proof, /m);
 });
-
-test('stop ends the current run during a check: no repair call, no proof, lock released', posix, async (t) => {
-  const f = fixture(t);
+test('stop ends the current run during a check and its children: no repair call, no proof, lock released', posix, async (t) => {
+  const f = createScratchRepo(t);
   const gate = join(f.home, 'gate');
   writeFileSync(
     join(f.root, 'check.cjs'),
     `const fs=require('node:fs');
 const gate=${JSON.stringify(gate)};
+if(fs.existsSync(gate))process.exit(0);
+const child=require('node:child_process').spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(process.argv[1],String(process.pid));setInterval(()=>{},1000)",gate+'.child'],{stdio:'inherit'});
+while(!fs.existsSync(gate+'.child')||!fs.readFileSync(gate+'.child','utf8'))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,20);
 fs.writeFileSync(gate+'.pid',String(process.pid));
 fs.renameSync(gate+'.pid',gate+'.ready');
 setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
@@ -129,6 +95,7 @@ setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
   assert.equal(stopped.status, 0, stopped.stdout + stopped.stderr);
   assert.match(stopped.stdout, new RegExp(`^run: stopped at checks, ${run().id}`));
   assert.equal(running(check), false);
+  assert.equal(running(Number(readFileSync(`${gate}.child`, 'utf8'))), false);
   assert.equal(run().error.code, 'STOPPED');
   assert.equal(f.runs()[0].verdict, 'stopped');
   assert.equal(f.load().calls.length, 1);
@@ -138,9 +105,8 @@ setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
   const rerun = f.call('run', '--reviewer', 'fixture');
   assert.equal(rerun.status, 0, rerun.stdout + rerun.stderr);
 });
-
 test('a detached run that cannot start reports why and leaves no run behind', (t) => {
-  const f = fixture(t);
+  const f = createScratchRepo(t);
   const missing = f.call('run', '--detach', '--reviewer', 'missing');
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /missing/);

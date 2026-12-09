@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const installer = fileURLToPath(new URL('../docs/install.sh', import.meta.url));
+const installer = fileURLToPath(new URL('../../../docs/install.sh', import.meta.url));
 const latestApi = 'https://api.github.com/repos/leonardourci/deslop/releases/latest';
 const latestTag = 'v0.1.2';
 

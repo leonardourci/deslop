@@ -2,17 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fixture } from './fixtures.ts';
-
-function lintFixture(t) {
-  const f = fixture(t);
-  delete f.config.fallbackLint;
-  f.config.checkFixAttempts = 0;
-  return f;
-}
-const pass = (r) => assert.equal(r.status, 0, r.stdout + r.stderr);
-const lintCheck = (f) =>
-  f.runs()[0].checks.find((check) => check.name === 'deslop lint');
+import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
+import { passed } from '../../helpers/run-deslop.ts';
+import { lintFixture, lintCheck } from '../../helpers/enable-fallback-lint.ts';
 
 test('a repo without lint gets the shipped ESLint on changed files', (t) => {
   const f = lintFixture(t);
@@ -30,7 +22,6 @@ test('a repo without lint gets the shipped ESLint on changed files', (t) => {
     /deslop\/entries-on-lines/,
   );
 });
-
 test('fallback lint leaves files outside the review diff alone', (t) => {
   const f = lintFixture(t);
   writeFileSync(join(f.root, 'legacy.js'), 'const unused = 1;');
@@ -39,11 +30,9 @@ test('fallback lint leaves files outside the review diff alone', (t) => {
   f.git('branch', 'review-base');
   writeFileSync(join(f.root, 'changed.js'), 'export const value = 1;');
   f.commit();
-  pass(f.call('run', '--base', 'review-base', '--reviewer', 'fixture'));
+  passed(f.call('run', '--base', 'review-base', '--reviewer', 'fixture'));
   assert.equal(lintCheck(f).ok, true);
 });
-
-
 for (const filename of ['eslint.config.mjs', 'package.json'])
   test(`the repo config in ${filename} replaces shipped rules`, (t) => {
     const f = lintFixture(t);
@@ -62,10 +51,9 @@ for (const filename of ['eslint.config.mjs', 'package.json'])
     );
     f.configure();
     f.commit();
-    pass(f.call('run', '--reviewer', 'fixture'));
+    passed(f.call('run', '--reviewer', 'fixture'));
     assert.equal(lintCheck(f).ok, true);
   });
-
 for (const filename of ['eslint.config.mjs', '.eslintrc.json', 'package.json'])
   test(`fallback lint enforces the repo rules in ${filename}`, (t) => {
     const f = lintFixture(t);
@@ -86,19 +74,17 @@ for (const filename of ['eslint.config.mjs', '.eslintrc.json', 'package.json'])
       /no-console/,
     );
   });
-
 test('fallback lint can be disabled without changing repo commands', (t) => {
-  const f = fixture(t);
+  const f = createScratchRepo(t);
   writeFileSync(join(f.root, 'bad.js'), 'const unused=1;');
   f.commit();
-  pass(f.call('run', '--reviewer', 'fixture'));
+  passed(f.call('run', '--reviewer', 'fixture'));
   assert.equal(lintCheck(f), undefined);
   assert.deepEqual(
     f.runs()[0].checks.map((c) => c.name),
     ['tests'],
   );
 });
-
 test('a selected repo lint command prevents a duplicate fallback', (t) => {
   const f = lintFixture(t);
   f.config.commands.lint = 'node -e "console.log(\'repo lint\')"';
@@ -106,14 +92,13 @@ test('a selected repo lint command prevents a duplicate fallback', (t) => {
   writeFileSync(join(f.root, 'bad.js'), 'const unused=1;');
   f.configure();
   f.commit();
-  pass(f.call('run', '--reviewer', 'fixture'));
+  passed(f.call('run', '--reviewer', 'fixture'));
   assert.equal(lintCheck(f), undefined);
   assert.deepEqual(
     f.runs()[0].checks.map((c) => c.name),
     ['lint', 'tests'],
   );
 });
-
 test('a selected lint CI check prevents duplicate local lint', (t) => {
   const f = lintFixture(t);
   f.config.kinds[0].checks = ['Lint', 'Tests'];
@@ -130,14 +115,13 @@ test('a selected lint CI check prevents duplicate local lint', (t) => {
     conclusion: 'success',
   });
   f.save(s);
-  pass(f.call('run', '--reviewer', 'fixture'));
+  passed(f.call('run', '--reviewer', 'fixture'));
   assert.equal(lintCheck(f), undefined);
   assert.deepEqual(
     f.runs()[0].checks.map((c) => c.name),
     ['Lint', 'Tests'],
   );
 });
-
 test('fallback lint failures reach repair before CI waiting', (t) => {
   const f = lintFixture(t);
   f.config.checkFixAttempts = 1;
@@ -159,7 +143,6 @@ test('fallback lint failures reach repair before CI waiting', (t) => {
     false,
   );
 });
-
 test('a local lint command skipped for CI does not suppress fallback lint', (t) => {
   const f = lintFixture(t);
   f.config.commands.lint = 'node -e ""';
@@ -172,7 +155,6 @@ test('a local lint command skipped for CI does not suppress fallback lint', (t) 
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.equal(lintCheck(f).ok, false);
 });
-
 test('optional lint CI does not suppress fallback lint under --local', (t) => {
   const f = lintFixture(t);
   f.config.kinds[0].checks = ['Lint'];
@@ -183,7 +165,6 @@ test('optional lint CI does not suppress fallback lint under --local', (t) => {
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.equal(lintCheck(f).ok, false);
 });
-
 test('a fallback lint failure resumes the same agent for a code fix', (t) => {
   const f = lintFixture(t);
   f.config.checkFixAttempts = 1;
@@ -193,7 +174,7 @@ test('a fallback lint failure resumes the same agent for a code fix', (t) => {
   const s = f.load();
   s.actions = [{}, { files: { 'bad.js': 'export const value=1;' } }];
   f.save(s);
-  pass(f.call('run', '--reviewer', 'fixture'));
+  passed(f.call('run', '--reviewer', 'fixture'));
   const calls = f.load().calls;
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1].args, ['--resume', 'session-fixture']);
