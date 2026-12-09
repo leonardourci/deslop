@@ -9,6 +9,12 @@ const write = (f, path: string) => {
   mkdirSync(dirname(join(f.root, path)), { recursive: true });
   writeFileSync(join(f.root, path), 'content\n');
 };
+function repoWithoutTestCommand(t) {
+  const f = createScratchRepo(t);
+  f.config.commands = {};
+  f.config.kinds[0].commands = [];
+  return f;
+}
 function skillsFor(t, {
   existing = [],
   changed,
@@ -16,10 +22,7 @@ function skillsFor(t, {
   existing?: string[];
   changed: string[];
 }) {
-  const f = createScratchRepo(t);
-  // A command named "tests" would itself mark the repo as tested.
-  f.config.commands = {};
-  f.config.kinds[0].commands = [];
+  const f = repoWithoutTestCommand(t);
   f.config.kinds = [
     {
       name: 'docs',

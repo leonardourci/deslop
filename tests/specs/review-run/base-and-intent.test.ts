@@ -28,25 +28,24 @@ test('base override wins over an open stacked PR base and no PR falls back local
 test('PR review prefers the remote base over a stale local base', (t) => {
   const f = createScratchRepo(t);
   f.push();
+  const staleMain = f.git('rev-parse', 'main');
   f.git('switch', 'main');
   writeFileSync(join(f.root, 'landed-by-someone-else.txt'), 'landed');
   f.commit();
   f.git('push', 'origin', 'HEAD:refs/heads/main');
   f.git('switch', 'change');
   f.git('reset', '--hard', 'origin/main');
+  f.config.commands.tests = 'node -e ""';
+  f.configure();
   writeFileSync(join(f.root, 'own.txt'), 'own');
   f.commit();
+  f.git('branch', '-f', 'main', staleMain);
   const s = f.load();
   s.pr = {
     state: 'OPEN',
     baseRefName: 'main',
   };
   f.save(s);
-  // Keep local main stale, while retaining a runnable config on the branch.
-  f.git('branch', '-f', 'main', 'HEAD~2');
-  f.config.commands.tests = 'node -e ""';
-  f.configure();
-  f.commit();
   passed(f.call('run', '--reviewer', 'fixture'));
   assert.doesNotMatch(f.load().calls[0].prompt, /landed-by-someone-else/);
 });

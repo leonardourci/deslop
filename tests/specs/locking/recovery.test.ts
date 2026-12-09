@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 import { failed, passed } from '../../helpers/run-deslop.ts';
 
-// A reaped child supplies an actual dead pid rather than guessing an unused one.
 const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid;
 const lockFile = (f) => join(f.root, '.git', 'deslop.lock');
 function abandonedLock(f) {
@@ -46,7 +45,6 @@ test('runs racing to recover a stale lock admit exactly one', { skip: process.pl
       stderr,
     }));
   })));
-  // Release the winner before asserting, so a failure cannot leave it blocked.
   writeFileSync(gate, '');
   f.call('stop');
   assert.equal(results.filter((result) => result.status === 0).length, 1, JSON.stringify(results));

@@ -25,8 +25,7 @@ function lintLog(t, files: Record<string, string>, status: number) {
     log: readFileSync(lintCheck(f).log, 'utf8'),
   };
 }
-// The report groups messages under each file path.
-const section = (log: string, name: string) => log.split('\n\n').find((part) => part.includes(`/${name}\n`)) ?? '';
+const messagesUnder = (log: string, name: string) => log.split('\n\n').find((part) => part.includes(`/${name}\n`)) ?? '';
 
 test('shipped rules reject multi-entry lines, unused names and em dashes', (t) => {
   const dash = String.fromCharCode(0x2014);
@@ -36,9 +35,9 @@ test('shipped rules reject multi-entry lines, unused names and em dashes', (t) =
     'words.js': `export const text = '${dash}'; export const template = \`${dash}\`; // ${dash}`,
   }, 1);
   for (const name of Object.keys(multiEntry))
-    assert.match(section(log, name), /deslop\/entries-on-lines/, name);
-  assert.equal(section(log, 'unused.js').match(/no-unused-vars/g).length, 2);
-  assert.equal(section(log, 'words.js').match(/deslop\/no-em-dash/g).length, 3);
+    assert.match(messagesUnder(log, name), /deslop\/entries-on-lines/, name);
+  assert.equal(messagesUnder(log, 'unused.js').match(/no-unused-vars/g).length, 2);
+  assert.equal(messagesUnder(log, 'words.js').match(/deslop\/no-em-dash/g).length, 3);
 });
 
 test('single-entry objects and TypeScript overloads pass', (t) => {

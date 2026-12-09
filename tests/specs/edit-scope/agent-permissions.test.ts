@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 import { passed } from '../../helpers/run-deslop.ts';
+import { note } from '../../helpers/read-proof-note.ts';
 
 function instructionRepo(t) {
   const f = createScratchRepo(t);
@@ -25,7 +26,6 @@ function instructionRepo(t) {
   const root = f.git('rev-parse', '--show-toplevel');
   return {
     f,
-    root,
     at: (path: string) => join(root, path),
   };
 }
@@ -42,6 +42,7 @@ test('Claude may write only instruction files in the diff, never git or hidden f
   const [first, trying] = review(f, 'claude').map(
     (args) => JSON.parse(args[args.indexOf('--settings') + 1]).permissions,
   );
+  assert.ok(first.allow.includes(`Write(/${note(f, 'HEAD').run})`));
   assert.ok(first.allow.includes(`Edit(/${at('.agents/changed.md')})`));
   assert.ok(first.allow.includes(`Write(/${at('tests')}/**)`));
   assert.ok(first.deny.includes(`Edit(/${at('.agents/unchanged.md')})`));
@@ -68,6 +69,7 @@ test('Codex gets the same write boundaries as a filesystem profile', (t) => {
   );
   const rule = (path: string, access: string) => `${JSON.stringify(path)}=${JSON.stringify(access)}`;
   for (const [path, access] of [
+    [note(f, 'HEAD').run, 'write'],
     [at('.agents/changed.md'), 'write'],
     [at('.agents/unchanged.md'), 'read'],
     [at('.agents/ignored.md'), 'deny'],

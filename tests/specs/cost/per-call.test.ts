@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 import { passed } from '../../helpers/run-deslop.ts';
+import { writeMachineSettings } from '../../helpers/write-machine-settings.ts';
 
 test('each agent call records its tokens and dollars', (t) => {
   const f = createScratchRepo(t);
@@ -63,15 +62,11 @@ test('each agent call records its tokens and dollars', (t) => {
 });
 test('Codex dollars come from the machine prices table', (t) => {
   const f = createScratchRepo(t);
-  mkdirSync(join(f.home, '.deslop'), { recursive: true });
-  writeFileSync(
-    join(f.home, '.deslop', 'settings.json'),
-    JSON.stringify({ prices: { codex: {
-      in: 1,
-      cached: 0.1,
-      out: 10
-    } } }),
-  );
+  writeMachineSettings(f, { prices: { codex: {
+    in: 1,
+    cached: 0.1,
+    out: 10
+  } } });
   const s = f.load();
   s.actions = [{ usage: {
     input_tokens: 1_000_000,

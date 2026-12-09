@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 import { passed, failed } from '../../helpers/run-deslop.ts';
+import { writeMachineSettings } from '../../helpers/write-machine-settings.ts';
 
 const finding = 'work.txt:1 had bad content; fixed\n';
 
@@ -138,11 +139,7 @@ test('unavailable providers fall back with their own models rather than the prim
   };
   f.configure();
   f.commit();
-  mkdirSync(join(f.home, '.deslop'), { recursive: true });
-  writeFileSync(
-    join(f.home, '.deslop/settings.json'),
-    JSON.stringify({ reviewer: ['missing', 'fixture'] }),
-  );
+  writeMachineSettings(f, { reviewer: ['missing', 'fixture'] });
   passed(
     f.call(
       'run',
@@ -163,12 +160,7 @@ test('clean provider failures fall back with their own model settings', (t) => {
   f.config.reviewerModels = { fixture: { model: 'fallback-model' } };
   f.configure();
   f.commit();
-  const home = join(f.home, '.deslop');
-  mkdirSync(home, { recursive: true });
-  writeFileSync(
-    join(home, 'settings.json'),
-    JSON.stringify({ reviewer: ['unavailable', 'fixture'] }),
-  );
+  writeMachineSettings(f, { reviewer: ['unavailable', 'fixture'] });
   passed(f.call('run', '--reviewer-model', 'primary'));
   assert.equal(f.load().calls[0].model, 'fallback-model');
 });
@@ -181,11 +173,7 @@ process.stdin.resume();process.stdin.on('end',()=>{const fs=require('node:fs');f
 `,
     { mode: 0o755 },
   );
-  mkdirSync(join(f.home, '.deslop'), { recursive: true });
-  writeFileSync(
-    join(f.home, '.deslop/settings.json'),
-    JSON.stringify({ reviewer: ['codex', 'fixture'] }),
-  );
+  writeMachineSettings(f, { reviewer: ['codex', 'fixture'] });
   const result = f.call('run');
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /code: COMMAND/);

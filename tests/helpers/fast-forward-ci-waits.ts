@@ -1,7 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// deslop polls CI for up to an hour; this makes each pause instant while its clock still advances.
 export function fastForwardCiWaits(f) {
   const preload = join(f.home, 'fast-forward.cjs');
   writeFileSync(

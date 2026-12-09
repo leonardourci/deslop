@@ -27,5 +27,5 @@ export function asked(result) {
 }
 export function failed(result, code) {
   assert.notEqual(result.status, 0, result.stdout);
-  assert.match(result.stderr, new RegExp(`code: ${code}`));
+  assert.match(result.stderr, new RegExp(`^code: ${code}$`, 'm'));
 }
