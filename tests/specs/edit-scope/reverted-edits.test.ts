@@ -7,6 +7,8 @@ import { passed, asked } from '../../helpers/run-deslop.ts';
 
 test('fixes in files the PR touches keep the outside lines they need; new tests are fixes', (t) => {
   const f = createScratchRepo(t);
+  f.config.testLayout = { specs: ['**'] };
+  f.configure();
   const lines = Array.from({ length: 30 }, (_, index) => `line ${index + 1}`);
   writeFileSync(join(f.root, 'lib.js'), `${lines.join('\n')}\n`);
   writeFileSync(join(f.root, 'old.test.js'), 'existing test\n');
@@ -42,6 +44,8 @@ test('fixes in files the PR touches keep the outside lines they need; new tests 
 });
 test('tests added anywhere in a test file the PR touches are kept', (t) => {
   const f = createScratchRepo(t);
+  f.config.testLayout = { specs: ['**'] };
+  f.configure();
   const lines = Array.from({ length: 30 }, (_, index) => `test line ${index + 1}`);
   writeFileSync(join(f.root, 'lib.test.js'), `${lines.join('\n')}\n`);
   f.commit();

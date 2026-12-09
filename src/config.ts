@@ -14,6 +14,7 @@ import {
   instructionPaths,
 } from './instructions.ts';
 import { TRY_MODES } from './try.ts';
+import { testLayoutRule } from './test-layout.ts';
 
 export const CONFIG_FILE = 'deslop.config.json';
 function fail(message: string): never {
@@ -82,6 +83,7 @@ export function validateConfig({
     'tryNotes',
     'reReview',
     'prBody',
+    'testLayout',
   ];
   if (!object(config) || Object.keys(config).some((key) => !keys.includes(key)))
     fail('Config contains unsupported settings');
@@ -116,6 +118,16 @@ export function validateConfig({
     !(typeof config.tryNotes === 'string' && config.tryNotes.trim())
   )
     fail('tryNotes must be a nonempty string');
+  if (
+    config.testLayout !== undefined &&
+    !(
+      object(config.testLayout) &&
+      Object.entries(config.testLayout).every(
+        ([key, globs]) => ['specs', 'helpers'].includes(key) && strings(globs) && globs.length,
+      )
+    )
+  )
+    fail('testLayout takes nonempty "specs" and "helpers" glob lists');
   if (config.instructions !== undefined)
     validateInstructions({
       instructions: config.instructions,
@@ -246,10 +258,12 @@ export function instructionsFor({
       instructions: config.instructions,
     }),
   };
-  return selection.instructions
+  const skills = selection.instructions
     .filter((name) => paths[name] !== false)
-    .map((name) => `${name}:\n${readFileSync(paths[name], 'utf8')}`)
-    .join('\n\n');
+    .map((name) => `${name}:\n${readFileSync(paths[name], 'utf8')}`);
+  if (selection.instructions.some((name) => ['review-code', 'audit-tests'].includes(name)))
+    skills.push(testLayoutRule({ config }));
+  return skills.join('\n\n');
 }
 function validateInstructions({
   instructions,

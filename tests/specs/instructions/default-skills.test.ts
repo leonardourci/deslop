@@ -23,6 +23,7 @@ function skillsFor(t, {
   changed: string[];
 }) {
   const f = repoWithoutTestCommand(t);
+  f.config.testLayout = { specs: ['**'] };
   f.config.kinds = [
     {
       name: 'docs',

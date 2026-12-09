@@ -29,6 +29,10 @@ export type Config = {
   tryNotes?: string;
   reReview?: boolean;
   prBody?: 'suggest' | 'apply' | 'off';
+  testLayout?: {
+    specs?: string[];
+    helpers?: string[];
+  };
 };
 export type Price = {
   in: number;
