@@ -70,7 +70,6 @@ function inside({
   const end = hunk.start + Math.max(hunk.removed, 1);
   return ranges.some((range) => hunk.start < range.end + SLACK_LINES && end > range.start - SLACK_LINES);
 }
-// Edits to files the PR does not touch are reverted; in touched files, outside lines ride along with inside fixes.
 export async function enforceEditScope({
   cwd,
   region,
