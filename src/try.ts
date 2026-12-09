@@ -1,4 +1,5 @@
 import { DeslopError } from './process.ts';
+import { FIX_OR_ASK } from './editor-contract.ts';
 import type { Config, Selection, TryMode } from './types.ts';
 
 export const TRY_MODES: TryMode[] = ['none', 'code', 'ui'];
@@ -74,7 +75,8 @@ export function tryPrompt({
     `The checks pass. Now try the change yourself to find bugs the checks missed. Try mode: ${mode}.`,
     mode === 'ui' ? `${exercise} ${screen}` : exercise,
     'You may run commands in this turn, but never run git or gh, commit, stage, push or change branches, and never edit deslop.config.json or instruction files. Deslop commits your fixes and reruns the checks.',
-    `Fix every bug you find by editing existing repository files only. Keep every scratch file (scripts, inputs, screenshots, logs, browser profiles) in ${scratch}, outside the repository; deslop deletes that folder after this turn and ends the run red if the turn leaves new files in the repository.`,
+    FIX_OR_ASK,
+    `Fix bugs by editing existing repository files only. Keep every scratch file (scripts, inputs, screenshots, logs, browser profiles) in ${scratch}, outside the repository; deslop deletes that folder after this turn and ends the run red if the turn leaves new files in the repository.`,
     `Add what you tried and what you found to the end of ${findingsFile}, keeping what it already holds.`,
     `If something still fails and you could not fix it, describe it in ${unfixedFile}. Leave that file absent when everything you tried works.`,
     notes ? `How to run this repository (tryNotes from deslop.config.json):\n${notes}` : '',

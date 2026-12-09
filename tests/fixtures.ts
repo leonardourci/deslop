@@ -217,8 +217,10 @@ if (args[0] === 'pr') {
   const runs = () =>
     readdirSync(repos)
       .flatMap((repo) =>
-        readdirSync(join(repos, repo, 'reviews')).map((name) =>
-          join(repos, repo, 'reviews', name),
+        readdirSync(join(repos, repo, 'reviews')).flatMap((branch) =>
+          readdirSync(join(repos, repo, 'reviews', branch))
+            .filter((name) => name.endsWith('.json'))
+            .map((name) => join(repos, repo, 'reviews', branch, name)),
         ),
       )
       .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs)
@@ -234,7 +236,13 @@ if (args[0] === 'pr') {
     git('push', '-u', 'origin', 'HEAD:refs/heads/change');
     git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
   };
+  const questions = () => {
+    const [repo] = readdirSync(repos);
+    const branch = git('symbolic-ref', '--short', 'HEAD').replace(/[^\w.-]+/g, '-');
+    return join(repos, repo, 'reviews', branch, 'questions.md');
+  };
   return {
+    questions,
     home,
     root,
     bin,

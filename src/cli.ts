@@ -375,6 +375,10 @@ async function status({
   console.log(
     `marker: current, head ${head}\n${scope}details: ${marker.run}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)`,
   );
+  if (marker.questions?.open) {
+    console.log(`questions: ${marker.questions.blockers} blocker, ${marker.questions.open - marker.questions.blockers} later; answer them, then run deslop answer`);
+    if (!options.publish) process.exitCode = 2;
+  }
   if (options.publish) {
     const branch = await git({
       cwd,
@@ -419,6 +423,7 @@ async function status({
         branch,
         config,
         selection,
+        blockers: marker.questions?.blockers ?? 0,
       });
       console.log(`status: ${published ? 'published' : statusReason}`);
       if (!published) process.exitCode = 1;
@@ -493,8 +498,9 @@ async function main({
   if (command === 'help') options.help = true;
   if (options.help) {
     console.log(
-      'deslop [run] [--fresh] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop init [--config file | --command name=command --check name] [--no-pr-template]\ndeslop status [--publish]\ndeslop stop\ndeslop skill copy <name>\ndeslop shape',
+      'deslop [run] [--fresh] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--config file | --command name=command --check name] [--no-pr-template]\ndeslop status [--publish]\ndeslop stop\ndeslop skill copy <name>\ndeslop shape',
     );
+    console.log(`\n${readFileSync(new URL('../docs/agents.md', import.meta.url), 'utf8')}`);
     return;
   }
   const runOptions = [
@@ -504,6 +510,7 @@ async function main({
   const allowed = {
     run: [...runOptions, 'fresh'],
     clean: runOptions,
+    answer: runOptions.filter((option) => option !== 'detach'),
     init: ['config', 'command', 'check', 'noPrTemplate'],
     status: ['publish'],
     stop: [],
@@ -571,11 +578,13 @@ async function main({
       argv: prompted ? [...argv, '--reviewer', prompted] : argv,
     });
   options.onStart = announce;
+  if (command === 'answer') options.answer = true;
   const result = await run({
     places,
     options,
   });
   if (result.verdict !== 'passed') process.exitCode = 1;
+  else if (result.questions?.open) process.exitCode = 2;
 }
 let announce =
   process.env.DESLOP_DETACHED && process.send

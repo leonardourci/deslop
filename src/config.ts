@@ -185,6 +185,7 @@ export function select({
 }) {
   const selected = new Set<Kind>();
   const instructions = new Set<string>();
+  const skillPaths: Record<string, string[]> = {};
   for (const path of paths) {
     const kind = config.kinds.find((kind) =>
       picomatch(kind.match, { dot: true })(path),
@@ -198,7 +199,10 @@ export function select({
         path,
         hasTests,
       });
-    for (const name of names) instructions.add(canonicalSkill(name));
+    for (const name of names) {
+      instructions.add(canonicalSkill(name));
+      (skillPaths[canonicalSkill(name)] ||= []).push(path);
+    }
   }
   const kinds = [...selected];
   return {
@@ -210,6 +214,7 @@ export function select({
         kinds.filter((kind) => kind.ciRequired).flatMap((kind) => kind.checks),
       ),
     ],
+    skillPaths,
     instructions: [
       ...Object.keys(DEFAULT_SKILLS).filter((name) => instructions.has(name)),
       ...Array.from(instructions).filter(
