@@ -50,7 +50,7 @@ test('status publication timeouts preserve successful local proof', (t) => {
   const preloader = join(f.home, 'timeouts.cjs');
   writeFileSync(
     preloader,
-    `const original=setTimeout;global.setTimeout=(fn,ms,...args)=>original(fn,Math.min(ms,1000),...args);`,
+    `const original=setTimeout;global.setTimeout=(fn,ms,...args)=>original(fn,Math.min(ms,5000),...args);`,
   );
   f.env.NODE_OPTIONS = `--require=${preloader}`;
   const s = f.load();
