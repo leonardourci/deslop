@@ -17,7 +17,7 @@ Release only when the owner says "release". Read [release.yml](../../../.github/
 
 ## Write the release notes
 
-Open `release: <version>` into `main` with `gh pr create`, using only the notes as its body. GitHub releases are the changelog; do not add `CHANGELOG.md`.
+Open a PR titled `release: <version>` from `release/<version>` into `main` with `gh pr create`, using only the notes as its body. GitHub releases are the changelog; do not add `CHANGELOG.md`.
 
 - Start with a bold first line in the form `**deslop X.Y.Z: <main change>**`. The workflow refuses to publish without it.
 - Use short bullets for what changes for someone using deslop, not what changed in the code. Start each with a brief bold phrase.

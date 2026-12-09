@@ -26,7 +26,7 @@ test('only a version bump with notes publishes a release the installer can pin',
   git('-C', checkout, 'commit', '-m', 'Add package to release fixture');
   symlinkSync(join(project, 'node_modules'), join(checkout, 'node_modules'), 'dir');
   const workflow = readFileSync(join(project, '.github/workflows/release.yml'), 'utf8');
-  const script = workflow.split('        run: |\n')[1].split('      - name:')[0].replace(/^ {10}/gm, '');
+  const script = workflow.split('        run: |\n')[1].replace(/^ {10}/gm, '');
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
 const { execFileSync } = require('node:child_process');
 const { copyFileSync, mkdirSync, readFileSync } = require('node:fs');
