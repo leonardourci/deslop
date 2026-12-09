@@ -47,15 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          version=$(node --input-type=module -e '
-            import { execFileSync } from "node:child_process";
-            import { readFileSync } from "node:fs";
-            const latest = execFileSync("git", ["tag", "--list", "--sort=-v:refname"], { encoding: "utf8" })
-              .split("\n").find((tag) => /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(tag));
-            const base = latest ? latest.slice(1) : JSON.parse(readFileSync("package.json", "utf8")).version;
-            const [major, minor, patch] = base.split(/[-+]/, 1)[0].split(".");
-            console.log([major, minor, BigInt(patch) + 1n].join("."));
-          ')
+          version=$(node .github/next-version.ts)
           tag="v${version}"
           npm version "$version" --allow-same-version --no-git-tag-version --ignore-scripts
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"

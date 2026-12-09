@@ -21,7 +21,7 @@ test('the release workflow publishes consecutive versions and the installer pins
   const startingCommit = git('-C', checkout, 'rev-parse', 'HEAD');
   const legacy = `v0.1.0-${startingCommit}`;
   git('--git-dir', remote, 'update-ref', `refs/tags/${legacy}`, startingCommit);
-  const packagePaths = ['bin', 'src', 'docs', 'eslint', 'skills', 'README.md', 'package.json', 'package-lock.json'];
+  const packagePaths = ['.github', 'bin', 'src', 'docs', 'eslint', 'skills', 'README.md', 'package.json', 'package-lock.json'];
   for (const path of packagePaths) {
     cpSync(join(project, path), join(checkout, path), { recursive: true });
   }
