@@ -1,6 +1,6 @@
 {
   "name": "deslop",
-  "version": "0.1.10",
+  "version": "0.2.0",
   "description": "Review and fix committed work, run checks, and mark the final commit",
   "type": "module",
   "bin": {
