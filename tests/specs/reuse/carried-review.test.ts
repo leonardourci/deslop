@@ -113,3 +113,26 @@ test('a run that ended red on a CI wait keeps its review until something else fa
   failed(f.call('run', '--reviewer', 'fixture'), 'CI_STATE');
   assert.equal(f.load().calls.length, calls + 2);
 });
+test('a CI fix turn that makes no changes forces the next run to review again', (t) => {
+  const f = createScratchRepo(t);
+  f.push();
+  const state = f.load();
+  state.checks[0].conclusion = 'cancelled';
+  f.save(state);
+  failed(f.call('run', '--reviewer', 'fixture'), 'CI_STATE');
+
+  const failing = f.load();
+  failing.checks[0].conclusion = 'failure';
+  f.save(failing);
+  const fix = f.call('run', '--reviewer', 'fixture');
+  failed(fix, 'NO_FIX');
+  assert.match(fix.stdout, /review: reused from/);
+
+  const passing = f.load();
+  passing.checks[0].conclusion = 'success';
+  f.save(passing);
+  const rerun = f.call('run', '--reviewer', 'fixture');
+  passed(rerun);
+  assert.doesNotMatch(rerun.stdout, /review: reused from/);
+  assert.equal(f.load().calls.length, 3);
+});

@@ -1362,6 +1362,7 @@ async function reviewRun({
         data.verdict = 'failed';
         return data;
       }
+      delete data.keptReview;
       fixes++;
       const revertedBefore = data.reverted?.length ?? 0;
       session = await agentEdits({
