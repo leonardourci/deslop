@@ -1274,7 +1274,7 @@ async function reviewRun({
           const seen = found === undefined ? 'could not be read' : found ? `is at ${found}` : 'does not exist';
           throw new DeslopError(
             'CI_REQUIRED',
-            `Required CI has not run on ${ciHead}: refs/heads/${info.remoteBranch} on origin ${seen}. The review did not fail. Push this commit to that ref and rerun deslop`,
+            `Required CI has not run on ${ciHead}: refs/heads/${info.remoteBranch} on origin ${seen}. The review did not fail; push this commit to that ref and rerun deslop`,
           );
         }
         const requiredChecks = await runChecks({
