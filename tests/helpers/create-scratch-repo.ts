@@ -58,6 +58,7 @@ export function createScratchRepo(t) {
     ...JSON.parse(readFileSync(stateFile, 'utf8')),
     github: readdirSync(home)
       .filter((name) => name.startsWith('gh-call-'))
+      .sort()
       .map((name) => JSON.parse(readFileSync(join(home, name), 'utf8'))),
   });
   const git = (...args) =>
