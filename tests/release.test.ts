@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixture } from './fixtures.ts';
 
-test('the release workflow publishes consecutive versions and the installer pins one', (t) => {
+test('only a version bump with notes publishes a release the installer can pin', (t) => {
   const project = fileURLToPath(new URL('..', import.meta.url));
   const f = fixture(t);
   const root = f.home;
@@ -18,25 +18,25 @@ test('the release workflow publishes consecutive versions and the installer pins
   const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
   git('clone', '--bare', '--no-local', '--no-tags', '--single-branch', checkout, remote);
   git('-C', checkout, 'remote', 'add', 'origin', remote);
-  const startingCommit = git('-C', checkout, 'rev-parse', 'HEAD');
-  const legacy = `v0.1.0-${startingCommit}`;
-  git('--git-dir', remote, 'update-ref', `refs/tags/${legacy}`, startingCommit);
-  const packagePaths = ['bin', 'src', 'docs', 'eslint', 'skills', 'README.md', 'package.json', 'package-lock.json'];
+  const packagePaths = ['.changeset', 'bin', 'src', 'docs', 'eslint', 'skills', 'README.md', 'package.json', 'package-lock.json'];
   for (const path of packagePaths) {
     cpSync(join(project, path), join(checkout, path), { recursive: true });
   }
   git('-C', checkout, 'add', '--', ...packagePaths);
   git('-C', checkout, 'commit', '-m', 'Add package to release fixture');
+  symlinkSync(join(project, 'node_modules'), join(checkout, 'node_modules'), 'dir');
   const workflow = readFileSync(join(project, '.github/workflows/release.yml'), 'utf8');
   const script = workflow.split('        run: |\n')[1].replace(/^ {10}/gm, '');
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
 const { execFileSync } = require('node:child_process');
-const { copyFileSync, mkdirSync } = require('node:fs');
+const { copyFileSync, mkdirSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const assert = require('node:assert/strict');
 const args = process.argv.slice(2);
 const root = process.env.RELEASE_TEST_ROOT;
-if (args[0] === 'api') {
+if (args[0] === 'api' && args[1].endsWith('/pulls')) {
+  process.stdout.write(readFileSync(join(root, 'pulls.json')));
+} else if (args[0] === 'api') {
   assert.equal(args[2], 'POST');
   assert.equal(args[3], 'repos/fixture/deslop/git/refs');
   const ref = args.find((arg) => arg.startsWith('ref=')).slice(4);
@@ -50,6 +50,7 @@ if (args[0] === 'api') {
   const destination = join(root, 'releases', tag);
   mkdirSync(destination);
   copyFileSync(args[3], join(destination, 'deslop.tgz'));
+  copyFileSync(args[args.indexOf('--notes-file') + 1], join(destination, 'notes.md'));
 }
 `, { mode: 0o755 });
   writeFileSync(join(bin, 'curl'), `#!/usr/bin/env node
@@ -57,8 +58,8 @@ const { copyFileSync } = require('node:fs');
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const url = args.find((arg) => arg.startsWith('https://'));
-require('node:assert/strict').equal(url, 'https://github.com/leonardourci/deslop/releases/download/v0.1.1/deslop.tgz');
-copyFileSync(join(process.env.RELEASE_TEST_ROOT, 'releases/v0.1.1/deslop.tgz'), args[args.indexOf('-o') + 1]);
+require('node:assert/strict').equal(url, 'https://github.com/leonardourci/deslop/releases/download/v' + process.env.RELEASE_TEST_VERSION + '/deslop.tgz');
+copyFileSync(join(process.env.RELEASE_TEST_ROOT, 'releases/v' + process.env.RELEASE_TEST_VERSION, 'deslop.tgz'), args[args.indexOf('-o') + 1]);
 `, { mode: 0o755 });
   const env = {
     ...process.env,
@@ -72,50 +73,66 @@ copyFileSync(join(process.env.RELEASE_TEST_ROOT, 'releases/v0.1.1/deslop.tgz'), 
     npm_config_userconfig: join(root, 'npmrc'),
     npm_config_audit: 'false',
   };
-  for (const version of ['0.1.1', '0.1.2', '2.0.11']) {
-    if (version !== '0.1.1') {
-      git('-C', checkout, 'restore', 'package.json', 'package-lock.json');
-      if (version === '2.0.11') {
-        execFileSync('npm', ['version', version, '--no-git-tag-version', '--ignore-scripts'], {
-          cwd: checkout,
-          env,
-        });
-        git('-C', checkout, 'add', '--', 'package.json', 'package-lock.json');
-      }
-      git('-C', checkout, 'commit', '--allow-empty', '-m', `Push for v${version}`);
-    }
-    const sha = git('-C', checkout, 'rev-parse', 'HEAD');
-    if (version === '2.0.11') {
-      for (const tag of ['v1.99.99', 'v2.0.9', 'v2.0.10', 'v9.0.0-rc.1', 'v99.0.0-build']) {
-        git('--git-dir', remote, 'update-ref', `refs/tags/${tag}`, startingCommit);
-      }
-    }
-    git('-C', checkout, 'push', 'origin', 'HEAD:refs/heads/proof');
-    git('-C', checkout, 'fetch', '--tags', 'origin');
-    const released = spawnSync('bash', ['-euo', 'pipefail', '-c', script], {
+  const current = JSON.parse(readFileSync(join(checkout, 'package.json'), 'utf8')).version;
+  const [major, minor] = current.split('.').map(Number);
+  const version = `${major}.${minor + 1}.0`;
+  writeFileSync(join(checkout, '.changeset/answer-once.md'), "---\n'deslop': minor\n---\n\nAnswer questions in one file.\n");
+  execFileSync('npm', ['run', 'version-packages'], {
+    cwd: checkout,
+    env
+  });
+  assert.equal(existsSync(join(checkout, '.changeset/answer-once.md')), false);
+  assert.equal(existsSync(join(checkout, 'CHANGELOG.md')), false);
+  git('-C', checkout, 'add', '--all', '--', ...packagePaths);
+  git('-C', checkout, 'commit', '-m', `release: ${version}`);
+  const sha = git('-C', checkout, 'rev-parse', 'HEAD');
+  git('-C', checkout, 'push', 'origin', 'HEAD:refs/heads/proof');
+  const publish = (body: string, head = sha) => {
+    writeFileSync(join(root, 'pulls.json'), JSON.stringify([{
+      merge_commit_sha: head,
+      body
+    }]));
+    return spawnSync('bash', ['-euo', 'pipefail', '-c', script], {
       cwd: checkout,
       env: {
         ...env,
-        GITHUB_SHA: sha,
+        GITHUB_SHA: head
       },
       encoding: 'utf8',
     });
-    assert.equal(released.status, 0, released.stdout + released.stderr);
-    assert.equal(git('--git-dir', remote, 'rev-parse', `refs/tags/v${version}`), sha);
-    assert.equal(git('-C', checkout, 'rev-parse', 'HEAD'), sha);
-    assert.equal(git('--git-dir', remote, 'rev-parse', 'refs/heads/proof'), sha);
-    const archive = join(releases, `v${version}`, 'deslop.tgz');
-    const metadata = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }));
-    assert.equal(metadata.version, version);
-    t.diagnostic(`push ${sha}: v${version}; packed version ${metadata.version}; HEAD unchanged`);
-  }
-  assert.equal(git('--git-dir', remote, 'rev-parse', `refs/tags/${legacy}`), startingCommit);
-  const installed = spawnSync('sh', [join(project, 'docs/install.sh'), 'v0.1.1'], {
-    env,
+  };
+  const tags = () => git('--git-dir', remote, 'tag', '--list');
+  const notes = `**deslop ${version}: answer once**\n\n- One file. (#1)`;
+
+  const unwritten = publish('Bump the version.');
+  assert.equal(unwritten.status, 1, unwritten.stdout + unwritten.stderr);
+  assert.equal(tags(), '');
+
+  const released = publish(notes);
+  assert.equal(released.status, 0, released.stdout + released.stderr);
+  assert.equal(git('--git-dir', remote, 'rev-parse', `refs/tags/v${version}`), sha);
+  assert.equal(git('--git-dir', remote, 'rev-parse', 'refs/heads/proof'), sha);
+  assert.equal(readFileSync(join(releases, `v${version}`, 'notes.md'), 'utf8'), `${notes}\n`);
+  const archive = join(releases, `v${version}`, 'deslop.tgz');
+  const metadata = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }));
+  assert.equal(metadata.version, version);
+  git('-C', checkout, 'fetch', '--tags', 'origin');
+  const rerun = publish(notes);
+  assert.equal(rerun.status, 0, rerun.stdout + rerun.stderr);
+  git('-C', checkout, 'tag', '--delete', `v${version}`);
+  git('-C', checkout, 'commit', '--allow-empty', '-m', 'fix: later change');
+  const later = publish(notes, git('-C', checkout, 'rev-parse', 'HEAD'));
+  assert.equal(later.status, 0, later.stdout + later.stderr);
+  assert.equal(tags(), `v${version}`);
+
+  const installed = spawnSync('sh', [join(project, 'docs/install.sh'), `v${version}`], {
+    env: {
+      ...env,
+      RELEASE_TEST_VERSION: version
+    },
     encoding: 'utf8',
   });
   assert.equal(installed.status, 0, installed.stdout + installed.stderr);
-  const version = execFileSync(join(root, 'installed/bin/deslop'), ['--version'], { encoding: 'utf8' }).trim();
-  assert.equal(version, '0.1.1');
-  t.diagnostic(`installer pin v0.1.1: installed deslop --version = ${version}`);
+  const reported = execFileSync(join(root, 'installed/bin/deslop'), ['--version'], { encoding: 'utf8' }).trim();
+  assert.equal(reported, version);
 });
