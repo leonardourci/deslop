@@ -134,6 +134,7 @@ test('a branch tracking an upstream of another name is checked, pushed and publi
   f.commit();
   f.push();
   f.git('branch', '-m', 'local-name');
+  f.git('config', '--add', 'branch.local-name.merge', 'refs/heads/another-target');
   const s = f.load();
   s.actions = [
     {

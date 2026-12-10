@@ -82,15 +82,20 @@ export async function originBranch({
   branch: string;
   defaultBranch?: string;
 }) {
-  const [remote, merge] = await Promise.all(
-    ['remote', 'merge'].map((key) => optionalGit({
+  const [remote, mergeRefs] = await Promise.all([
+    optionalGit({
       cwd,
-      args: ['config', '--get', `branch.${branch}.${key}`],
-    })),
-  );
-  const upstream = remote === 'origin' && merge?.startsWith('refs/heads/')
-    ? merge.slice('refs/heads/'.length)
-    : undefined;
+      args: ['config', '--get', `branch.${branch}.remote`],
+    }),
+    optionalGit({
+      cwd,
+      args: ['config', '--get-all', `branch.${branch}.merge`],
+    }),
+  ]);
+  const [mergeRef] = mergeRefs?.split('\n') ?? [];
+  if (remote !== 'origin' || !mergeRef?.startsWith('refs/heads/'))
+    return branch;
+  const upstream = mergeRef.slice('refs/heads/'.length);
   if (!upstream) return branch;
   defaultBranch ??= (await optionalGit({
     cwd,

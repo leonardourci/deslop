@@ -79,6 +79,7 @@ test('a run that ended red waiting for a push keeps its review, and the rerun st
   writeFileSync(join(f.root, 'later.txt'), 'not pushed yet');
   f.commit();
   failed(f.call('run', '--reviewer', 'fixture'), 'CI_REQUIRED');
+  assert.equal(f.call('status').status, 1);
   assert.equal(f.load().calls.length, 1);
   f.git('push', 'origin', 'HEAD:refs/heads/change');
   const rerun = f.call('run', '--reviewer', 'fixture');
