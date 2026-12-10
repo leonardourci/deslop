@@ -33,6 +33,7 @@ import { editorContract } from './editor-contract.ts';
 import { reviewedComments } from './comments.ts';
 import { fileDiffs, patchId, renderDiff } from './diff.ts';
 import { enforceEditScope, prRegion } from './edit-scope.ts';
+import { checkTestLayout } from './test-layout.ts';
 import type { Reverted } from './edit-scope.ts';
 import {
   addQuestions,
@@ -1190,6 +1191,13 @@ async function reviewRun({
             expectedState = await gitState({ cwd });
           },
         });
+        const layout = await checkTestLayout({
+          cwd,
+          base: info.base,
+          config,
+          file: join(dir, `checks-${data.checks.length}-layout.log`),
+        });
+        if (layout) checks.push(layout);
         data.checks.push(...checks);
         data.head = await git({
           cwd,

@@ -60,26 +60,22 @@ test('commits review edits before checks and marks the final local commit withou
 });
 test('new normal test files are created, checked, committed and listed in the run record', (t) => {
   const f = createScratchRepo(t);
-  f.config.commands.tests = 'node --test new-regression.test.cjs';
+  f.config.commands.tests = 'node --test tests/specs/work/new.test.cjs';
   f.configure();
   f.commit();
   const s = f.load();
   s.actions = [
     {
-      newFile: {
-        path: 'new-regression.test.cjs',
-        content:
-          "require('node:test').test('coverage',()=>require('node:assert/strict').equal(2,2));",
-      },
+      files: { 'tests/specs/work/new.test.cjs': "require('node:test').test('coverage',()=>require('node:assert/strict').equal(2,2));" },
       findings: finding,
     },
   ];
   f.save(s);
   passed(f.call('run', '--reviewer', 'fixture'));
-  assert.deepEqual(f.runs()[0].newFiles, ['new-regression.test.cjs']);
+  assert.deepEqual(f.runs()[0].newFiles, ['tests/specs/work/new.test.cjs']);
   assert.equal(
-    f.git('ls-files', '--error-unmatch', 'new-regression.test.cjs'),
-    'new-regression.test.cjs',
+    f.git('ls-files', '--error-unmatch', 'tests/specs/work/new.test.cjs'),
+    'tests/specs/work/new.test.cjs',
   );
   assert.equal(f.runs()[0].checks[0].ok, true);
   passed(f.call('status'));

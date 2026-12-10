@@ -23,7 +23,6 @@ process.stdin.on('end', () => {
     while (!fs.existsSync(action.block)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   }
   if (action.edit) fs.writeFileSync('work.txt', action.edit);
-  if (action.newFile) fs.writeFileSync(action.newFile.path, action.newFile.content);
   if (action.files) {
     for (const [name, content] of Object.entries(action.files)) {
       fs.mkdirSync(require('node:path').dirname(name), { recursive: true });

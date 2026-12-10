@@ -1,5 +1,5 @@
 export const fakeGithub = `#!/usr/bin/env node
-const fs=require('node:fs');const path=process.env.DESLOP_TEST_STATE,args=process.argv.slice(2),s=JSON.parse(fs.readFileSync(path));fs.writeFileSync(require('node:path').join(require('node:path').dirname(path),'gh-call-'+process.pid+'-'+require('node:crypto').randomUUID()),JSON.stringify(args));
+const fs=require('node:fs');const path=process.env.DESLOP_TEST_STATE,args=process.argv.slice(2),s=JSON.parse(fs.readFileSync(path));fs.writeFileSync(require('node:path').join(require('node:path').dirname(path),'gh-call-'+String(process.hrtime.bigint()).padStart(20,'0')+'-'+require('node:crypto').randomUUID()),JSON.stringify(args));
 if (args[0] === 'pr') {
   if (!s.pr) {
     console.error('no pull request');

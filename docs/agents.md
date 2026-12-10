@@ -21,6 +21,10 @@ The questions live in one file per branch, printed in the summary as `questions:
 - `deslop answer` works right after a green run, or right after a red run on the same head, where it writes proof only if the checks then pass. It refuses after commits made since the last review; run `deslop` first. If the batch fails partway, deslop rolls it back and the questions stay open, so you can rerun it.
 - A later full review sees every question and answer and never asks the same thing again.
 
+## Tests
+
+Write tests as behavior specs under `tests/specs/<feature>/`, with helpers in `tests/helpers/` that define no tests, unless the config's `testLayout` moves them. The `deslop test layout` check fails on a test the branch adds or edits outside a spec folder; move its cases into the feature's spec.
+
 ## Reuse and cost
 
 If the branch diff is unchanged since a passed run (for example after merging main), deslop reuses that review: no agent call, but commands and CI run again on the new head. Pass `--fresh` to review again, for example after the intent or a skill changed. The summary ends with the run's cost: tokens and dollars per agent call.

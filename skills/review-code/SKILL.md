@@ -17,4 +17,7 @@ Where the diff touches names or design, use plain domain words without abbreviat
 name across layers and follow the project's own conventions. For data model changes, check table
 and column names, types, nullability, constraints, indexes, one source of truth and safe migrations.
 
+A test you add goes in its feature's spec folder, and shared helpers define no tests, following the
+test layout given below.
+
 Judge tests with audit-tests and readability with kill-ai-slop when those skills are selected.

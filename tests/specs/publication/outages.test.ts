@@ -48,9 +48,10 @@ test('status publication timeouts preserve successful local proof', (t) => {
   f.commit();
   f.push();
   const preloader = join(f.home, 'timeouts.cjs');
+  const statusPostLimitMs = 60 * 1000;
   writeFileSync(
     preloader,
-    `const original=setTimeout;global.setTimeout=(fn,ms,...args)=>original(fn,Math.min(ms,1000),...args);`,
+    `const original=setTimeout;global.setTimeout=(fn,ms,...args)=>original(fn,ms===${statusPostLimitMs}?1000:ms,...args);`,
   );
   f.env.NODE_OPTIONS = `--require=${preloader}`;
   const s = f.load();
