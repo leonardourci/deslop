@@ -178,7 +178,7 @@ Run `npm ci`, `npm run lint`, `npm run typecheck` and `npm test`. `npm run lint:
 
 Every PR adds a changeset: run `npx changeset`, pick patch or minor, and write one line saying what changes for users. For a PR users will not notice (docs, tests, CI), run `npx changeset add --empty`. The `Changeset` check fails a PR that has neither.
 
-`node --test tests/release.test.ts` versions a changeset and runs the workflow's publish script against a temporary bare Git repository. It verifies that only a version bump with written notes publishes, then installs that pin and checks `deslop --version`. GitHub and curl use local stand-ins. npm resolves package dependencies through the registry using a temporary cache.
+`node --test tests/specs/release/workflow.test.ts` versions a changeset and runs the workflow's publish script against a temporary bare Git repository. It verifies that only a version bump with written notes publishes, then installs that pin and checks `deslop --version`. GitHub and curl use local stand-ins. npm resolves package dependencies through the registry using a temporary cache.
 
 Contributor reviews follow [the repository skill](.agents/skills/review/SKILL.md) and the three
 shipped skills. CodeRabbit is an on-demand challenger requested by Hydra; automatic reviews are off.
