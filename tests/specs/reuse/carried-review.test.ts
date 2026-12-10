@@ -90,6 +90,8 @@ test('a run that ended red waiting for a push keeps its review, and the rerun st
 });
 test('a run that ended red on a CI wait keeps its review until something else fails', (t) => {
   const f = createScratchRepo(t);
+  writeFileSync(join(f.root, 'work.txt'), 'bad');
+  f.commit();
   f.push();
   const state = f.load();
   state.checks[0].conclusion = 'cancelled';
@@ -97,9 +99,16 @@ test('a run that ended red on a CI wait keeps its review until something else fa
   failed(f.call('run', '--reviewer', 'fixture'), 'CI_STATE');
   failed(f.call('run', '--reviewer', 'fixture'), 'CI_STATE');
   assert.equal(f.load().calls.length, 1);
-  writeFileSync(join(f.root, 'work.txt'), 'bad');
+  const local = f.call('run', '--local', '--reviewer', 'fixture');
+  assert.equal(local.status, 1, local.stdout + local.stderr);
+  assert.match(local.stdout, /review: reused from/);
+  const calls = f.load().calls.length;
+  const rerun = f.call('run', '--reviewer', 'fixture');
+  failed(rerun, 'CI_STATE');
+  assert.equal(f.load().calls.length, calls + 1);
+  writeFileSync(join(f.root, 'later.txt'), 'changes the branch diff');
   f.commit();
   f.git('push', 'origin', 'HEAD:refs/heads/change');
-  f.call('run', '--reviewer', 'fixture');
-  assert.ok(f.load().calls.length > 1);
+  failed(f.call('run', '--reviewer', 'fixture'), 'CI_STATE');
+  assert.equal(f.load().calls.length, calls + 2);
 });

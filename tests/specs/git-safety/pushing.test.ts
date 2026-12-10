@@ -150,6 +150,7 @@ test('a branch tracking an upstream of another name is checked, pushed and publi
   );
   assert.equal(f.git('ls-remote', 'origin', 'refs/heads/local-name'), '');
   assert.ok(f.load().github.some((args) => args[0] === 'pr' && args[2] === 'change'));
+  f.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/unfetched');
   const published = f.call('status', '--publish');
   passed(published);
   assert.match(published.stdout, /status: published/);

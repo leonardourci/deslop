@@ -450,7 +450,6 @@ function branchRecords({ folder }: { folder: string }) {
     })
     .sort((left, right) => left.record.date.localeCompare(right.record.date));
 }
-// A red run leaves no note, so its record is the only proof that this exact head was reviewed.
 function redReview({
   folder,
   head
@@ -1247,6 +1246,14 @@ async function reviewRun({
       if (checks.every((check) => check.ok) && ciNames.length) {
         const ciHead = data.head;
         step('ci');
+        if (ci && ciHead !== pushedHead) {
+          await pushFixes({
+            cwd,
+            branch: info.remoteBranch,
+            expected: pushedHead
+          });
+          pushedHead = ciHead;
+        }
         if (!cleanPaths)
           data.keptReview = {
             patchId: await patchId({
@@ -1256,14 +1263,6 @@ async function reviewRun({
             }),
             tried,
           };
-        if (ci && ciHead !== pushedHead) {
-          await pushFixes({
-            cwd,
-            branch: info.remoteBranch,
-            expected: pushedHead
-          });
-          pushedHead = ciHead;
-        }
         const found = await remoteHead({
           cwd,
           branch: info.remoteBranch,
@@ -1275,7 +1274,7 @@ async function reviewRun({
           const seen = found === undefined ? 'could not be read' : found ? `is at ${found}` : 'does not exist';
           throw new DeslopError(
             'CI_REQUIRED',
-            `Required CI has not run on ${ciHead}: refs/heads/${info.remoteBranch} on origin ${seen}. The review did not fail; push this commit there (git push origin HEAD:refs/heads/${info.remoteBranch}) and rerun deslop`,
+            `Required CI has not run on ${ciHead}: refs/heads/${info.remoteBranch} on origin ${seen}. The review did not fail. Push this commit to that ref and rerun deslop`,
           );
         }
         const requiredChecks = await runChecks({
@@ -1823,11 +1822,10 @@ async function reusableReview({
   }))
     .split('\n')
     .filter((commit) => noted.has(commit));
-  // Only the latest run that got as far as checks counts: a later failure outside CI drops the kept review.
-  const latest = branchRecords({ folder })
+  const latestCheckedRun = branchRecords({ folder })
     .filter(({ record }) => record.keptReview || record.checks?.length)
     .at(-1);
-  if (!commits.length && !latest?.record.keptReview) return undefined;
+  if (!commits.length && !latestCheckedRun?.record.keptReview) return undefined;
   const current = await patchId({
     cwd,
     base,
@@ -1861,12 +1859,12 @@ async function reusableReview({
         tried: true,
       };
   }
-  if (latest?.record.keptReview?.patchId === current)
+  if (latestCheckedRun?.record.keptReview?.patchId === current)
     return {
-      reusedFrom: latest.record.head,
-      record: latest.path,
+      reusedFrom: latestCheckedRun.record.head,
+      record: latestCheckedRun.path,
       red: true,
-      tried: latest.record.keptReview.tried,
+      tried: latestCheckedRun.record.keptReview.tried,
     };
   return undefined;
 }
