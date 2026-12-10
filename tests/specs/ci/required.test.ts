@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
-import { passed } from '../../helpers/run-deslop.ts';
+import { failed, passed } from '../../helpers/run-deslop.ts';
 import { successes } from '../../helpers/read-published-successes.ts';
 
 for (const publishLocal of [false, true])
@@ -170,3 +170,17 @@ for (const passName of ['initial', 'proof'])
       );
     }
   });
+test('CI_REQUIRED names the remote branch it looked for and says the review did not fail', (t) => {
+  const f = createScratchRepo(t);
+  f.config.kinds[0].ciRequired = true;
+  f.configure();
+  f.commit();
+  f.push();
+  const pushed = f.git('rev-parse', 'HEAD');
+  writeFileSync(join(f.root, 'later.txt'), 'not pushed');
+  f.commit();
+  const r = f.call('run', '--reviewer', 'fixture');
+  failed(r, 'CI_REQUIRED');
+  assert.match(r.stderr, new RegExp(`refs/heads/change on origin is at ${pushed}`));
+  assert.match(r.stderr, /review did not fail/);
+});

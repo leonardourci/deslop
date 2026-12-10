@@ -1245,19 +1245,20 @@ async function reviewRun({
           });
           pushedHead = ciHead;
         }
-        if (
-          (await remoteHead({
-            cwd,
-            branch: info.remoteBranch,
-          }).catch((error) => {
-            if (error.code === 'COMMAND_INTERRUPTED') throw error;
-            return null;
-          })) !== ciHead
-        )
+        const found = await remoteHead({
+          cwd,
+          branch: info.remoteBranch,
+        }).catch((error) => {
+          if (error.code === 'COMMAND_INTERRUPTED') throw error;
+          return undefined;
+        });
+        if (found !== ciHead) {
+          const seen = found === undefined ? 'could not be read' : found ? `is at ${found}` : 'does not exist';
           throw new DeslopError(
             'CI_REQUIRED',
-            'Required CI has not run on this commit; push it and rerun deslop',
+            `Required CI has not run on ${ciHead}: refs/heads/${info.remoteBranch} on origin ${seen}. The review did not fail; push this commit there (git push origin HEAD:refs/heads/${info.remoteBranch}) and rerun deslop`,
           );
+        }
         const requiredChecks = await runChecks({
           cwd,
           dir,
