@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createScratchRepo } from '../../helpers/create-scratch-repo.ts';
 import { passed } from '../../helpers/run-deslop.ts';
 import { lintFixture, lintCheck } from '../../helpers/enable-fallback-lint.ts';
 
@@ -49,7 +50,7 @@ test('single-entry objects and TypeScript overloads pass', (t) => {
 });
 
 test('eslint --fix with the shipped config splits multi-entry lines', (t) => {
-  const f = lintFixture(t);
+  const f = createScratchRepo(t);
   for (const [name, code] of Object.entries(multiEntry)) writeFileSync(join(f.root, name), code);
   const project = fileURLToPath(new URL('../../..', import.meta.url));
   passed(spawnSync(process.execPath, [

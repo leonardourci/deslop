@@ -54,15 +54,16 @@ test('a hung Claude call ends the run with AGENT_TIMEOUT', (t) => {
   assert.equal(f.call('status').status, 1);
 });
 
-test('a fallback starts without the failed reviewer findings; the last failure keeps them and says why', (t) => {
+test('a fallback starts from the findings before the failed reviewer; the last failure keeps them and says why', (t) => {
   const f = createScratchRepo(t);
-  f.config.reviewers.first = { command: node("require('node:fs').appendFileSync(process.env.DESLOP_FINDINGS_FILE,'discarded\\n');console.log('rate limited');process.exit(1)") };
+  const reviewed = JSON.stringify(join(f.home, 'reviewed'));
+  f.config.reviewers.first = { command: node(`const fs=require('node:fs'),findings=process.env.DESLOP_FINDINGS_FILE;process.stdin.resume();process.stdin.on('end',()=>{if(!fs.existsSync(${reviewed})){fs.writeFileSync(${reviewed},'');fs.appendFileSync(findings,'earlier\\n');fs.appendFileSync('check.cjs','\\n');return}fs.appendFileSync(findings,'discarded\\n');console.log('rate limited');process.exit(1)})`) };
   f.configure();
   f.commit();
   writeMachineSettings(f, { reviewer: ['first', 'fixture'] });
-  passed(f.call('run'));
-  assert.equal(f.load().calls[0].findings, '');
-  assert.equal(f.runs().at(-1).findings, '');
+  passed(f.call('run', '--re-review'));
+  assert.equal(f.load().calls[0].findings, 'earlier\n');
+  assert.equal(f.runs().at(-1).findings, 'earlier\n');
   const only = f.call('run', '--fresh', '--reviewer', 'first');
   failed(only, 'REVIEW_UNAVAILABLE');
   assert.match(only.stderr, /rate limited/);
