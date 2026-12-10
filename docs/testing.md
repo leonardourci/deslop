@@ -34,7 +34,7 @@ A helper's contents are read for JavaScript and TypeScript `test`, `it` and `des
 Test files are recognized by name: `*.test.*` and `*.spec.*` in JavaScript and TypeScript,
 `__tests__/`, `test_*.py`, `*_test.py`, `*_test.go`, `*_test.rb`, `*_test.exs` and `*_spec.rb`.
 Older tests elsewhere stay until someone edits them, and a rename with no other change is not an
-edit. The check is on by default.
+edit.
 
 ## Other layouts
 

@@ -120,7 +120,7 @@ The test audit checks important changed behavior through the public surface, wit
 
 ### Test layout
 
-Deslop treats tests as behavior specs: one folder per feature under `tests/specs/<feature>/`, with shared helpers in `tests/helpers/`. On every run it checks the test files the PR adds or edits, and the `deslop test layout` check fails on a test outside a feature spec folder or a helper that defines tests. Older tests are left alone until someone edits them. The check is on by default; other layouts move the folders with `testLayout`:
+Deslop treats tests as behavior specs: one folder per feature under `tests/specs/<feature>/`, with shared helpers in `tests/helpers/`. On every run it checks the test files the PR adds or edits, and the `deslop test layout` check fails on a test outside a feature spec folder or a helper that defines tests. Older tests are left alone until someone edits them. Other layouts move the folders with `testLayout`:
 
 ```json
 { "testLayout": { "specs": ["apps/*/tests/specs/*/**"], "helpers": ["apps/*/tests/helpers/**"] } }

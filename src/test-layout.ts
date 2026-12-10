@@ -9,18 +9,42 @@ const DEFAULT_LAYOUT = {
   specs: ['tests/specs/*/**'],
   helpers: ['tests/helpers/**'],
 };
+const SCRIPT_EXTENSIONS = '{js,jsx,ts,tsx,cjs,mjs,cts,mts}';
 const testName = picomatch(
   [
-    '**/*.{test,spec}.{js,jsx,ts,tsx,cjs,mjs,cts,mts}',
-    '**/__tests__/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}',
+    `**/*.{test,spec}.${SCRIPT_EXTENSIONS}`,
+    `**/__tests__/**/*.${SCRIPT_EXTENSIONS}`,
     '**/test_*.py',
     '**/*_test.{py,go,rb,exs}',
     '**/*_spec.rb',
   ],
   { dot: true },
 );
-const definesTests =
-  /^[ \t]*(?:(?:test|it|describe)(?:\.(?:only|skip|todo|each|concurrent|serial))*\s*[(`]|(?:async )?def test_|func Test[A-Z_])/m;
+const testDefinitions = [
+  {
+    language: picomatch(`**/*.${SCRIPT_EXTENSIONS}`, { dot: true }),
+    definition: /^[ \t]*(?:test|it|describe)(?:\.(?:only|skip|todo|each|concurrent|serial))*\s*[(`]/m,
+  },
+  {
+    language: picomatch('**/*.py', { dot: true }),
+    definition: /^[ \t]*(?:async )?def test_/m,
+  },
+  {
+    language: picomatch('**/*.go', { dot: true }),
+    definition: /^[ \t]*func Test[A-Z_]/m,
+  },
+];
+
+function definesTests({
+  path,
+  absolute
+}: {
+  path: string;
+  absolute: string;
+}) {
+  const rule = testDefinitions.find(({ language }) => language(path));
+  return Boolean(rule?.definition.test(readFileSync(absolute, 'utf8')));
+}
 
 function testLayout({ config }: { config: Pick<Config, 'testLayout'> }) {
   return {
@@ -90,7 +114,10 @@ export async function checkTestLayout({
     if (!absolute || !(helper || testName(path))) continue;
     checked++;
     if (helper) {
-      if (testName(path) || definesTests.test(readFileSync(absolute, 'utf8')))
+      if (testName(path) || definesTests({
+        path,
+        absolute,
+      }))
         problems.push(`FAIL ${path}: a helper must not define tests; move the cases into a feature's spec`);
     } else if (!isSpec(path))
       problems.push(`FAIL ${path}: a test outside a feature spec folder (${specs.join(', ')}); move its cases into that feature's spec`);

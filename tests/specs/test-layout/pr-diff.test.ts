@@ -47,6 +47,7 @@ test('tests in a feature spec folder and plain helpers pass', (t) => {
     'tests/specs/login/password.test.js': spec,
     'tests/specs/login/test_reset.py': 'def test_reset():\n    pass\n',
     'tests/helpers/create-user.js': 'export const createUser = () => ({});\n',
+    'tests/helpers/README.md': "Example spec:\n\ndescribe('login', () => {});\n",
   });
   f.commit();
   passed(run(f));
