@@ -66,7 +66,6 @@ test('providers deny git tools, retain sessions, detect hosted Codex and apply m
   f.config.agentTimeoutMinutes = 0.001;
   f.configure();
   f.commit();
-  const settingsFile = join(f.home, '.deslop', 'settings.json');
   for (const scenario of [
     {
       args: ['run'],
@@ -89,7 +88,7 @@ test('providers deny git tools, retain sessions, detect hosted Codex and apply m
       setting: '--agent-timeout <minutes>',
     },
   ]) {
-    writeFileSync(settingsFile, JSON.stringify({ agentTimeoutMinutes: scenario.machine }));
+    writeMachineSettings(f, { agentTimeoutMinutes: scenario.machine });
     const result = f.call(...scenario.args, '--reviewer', 'fixture');
     failed(result, 'AGENT_TIMEOUT');
     const record = JSON.parse(readFileSync(result.stdout.match(/^details: (.+)$/m)[1], 'utf8'));
@@ -121,7 +120,7 @@ console.log(JSON.stringify({ sessionId: 'fix' }));`,
   f.configure();
   writeFileSync(join(f.root, 'work.txt'), 'bad');
   f.commit();
-  writeFileSync(settingsFile, '{}');
+  writeMachineSettings(f, {});
   const fixTimeout = f.call('run', '--reviewer', 'fixture');
   failed(fixTimeout, 'AGENT_TIMEOUT');
   const record = JSON.parse(readFileSync(fixTimeout.stdout.match(/^details: (.+)$/m)[1], 'utf8'));

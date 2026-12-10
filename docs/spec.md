@@ -2,7 +2,7 @@
 
 The supported environment is macOS and Linux with github.com.
 
-Every passing push to `main` publishes a GitHub release with `deslop.tgz`. Release workflows queue serially. The version is one patch above the highest existing stable `vX.Y.Z` tag, ignoring legacy commit-suffixed tags; without a stable tag, the starting version comes from `package.json`. The first stable release is `v0.1.1`. The workflow updates the packed package's version, tags the pushed commit and never commits back to `main` or replaces a tag or asset. The installer accepts stable version pins and legacy commit pins. Existing releases stay available.
+Releases use Changesets. Every PR adds a changeset, empty when users will not notice the change, and a CI check fails a PR without one. When the owner asks for a release, the `ship-release` skill opens a release PR that applies the pending changesets to the version in `package.json`; the owner merges it. Only a push that bumps that version to one without a tag publishes a GitHub release: it tags the pushed commit `vX.Y.Z`, attaches `deslop.tgz` and uses the PR body as the notes, and fails before tagging unless those notes start with `**deslop X.Y.Z: `. Release workflows queue serially and never replace a tag or asset. GitHub releases are the changelog; no `CHANGELOG.md` is committed. The installer accepts stable version pins and legacy commit pins. Existing releases stay available.
 
 Deslop works on commits, without requiring a push or pull request. A dirty checkout stops with one line: `commit or stash your changes first`. It refuses the default branch. There is one flow, with fixing as its only behavior.
 
