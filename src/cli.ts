@@ -396,12 +396,9 @@ async function status({
     process.exitCode = 2;
   }
   if (options.publish) {
-    const branch = await git({
-      cwd,
-      args: ['symbolic-ref', '--short', 'HEAD'],
-    });
     try {
       const config = await loadConfig({ places });
+      const info = await branchInfo({ cwd });
       let selection;
       if (Array.isArray(marker.ciChecks) && Array.isArray(marker.requiredCI)) {
         selection = {
@@ -409,7 +406,6 @@ async function status({
           requiredChecks: marker.requiredCI,
         };
       } else {
-        const info = await branchInfo({ cwd });
         const paths = (
           await git({
             cwd,
@@ -436,7 +432,7 @@ async function status({
       } = await publishSuccess({
         cwd,
         head,
-        branch,
+        branch: info.remoteBranch,
         config,
         selection,
         blockers: marker.questions?.blockers ?? 0,

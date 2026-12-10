@@ -73,6 +73,25 @@ export async function repository({ cwd }: { cwd: string }) {
     }),
   ).nameWithOwner;
 }
+// The branch's name on origin: its upstream, unless that is a default branch deslop must never push to.
+async function originBranch({
+  cwd,
+  branch,
+  defaultBranch
+}: {
+  cwd: string;
+  branch: string;
+  defaultBranch: string;
+}) {
+  const [remote, merge] = await Promise.all(
+    ['remote', 'merge'].map((key) => optionalGit({
+      cwd,
+      args: ['config', '--get', `branch.${branch}.${key}`],
+    })),
+  );
+  const upstream = remote === 'origin' ? merge?.replace(/^refs\/heads\//, '') : undefined;
+  return upstream && ![defaultBranch, 'main', 'master'].includes(upstream) ? upstream : branch;
+}
 export async function branchInfo({
   cwd,
   override
@@ -112,6 +131,11 @@ export async function branchInfo({
       'BRANCH',
       'Switch off the default branch before running deslop',
     );
+  const remoteBranch = await originBranch({
+    cwd,
+    branch,
+    defaultBranch,
+  });
   let pr: {
     number: number;
     body: string;
@@ -121,7 +145,7 @@ export async function branchInfo({
     const view = JSON.parse(
       await github({
         cwd,
-        args: ['pr', 'view', branch, '--repo', await repository({ cwd }), '--json', 'baseRefName,state,number,body'],
+        args: ['pr', 'view', remoteBranch, '--repo', await repository({ cwd }), '--json', 'baseRefName,state,number,body'],
       }),
     );
     if (view.state === 'OPEN') pr = view;
@@ -146,6 +170,7 @@ export async function branchInfo({
   });
   return {
     branch,
+    remoteBranch,
     defaultBranch,
     base,
     baseRef,

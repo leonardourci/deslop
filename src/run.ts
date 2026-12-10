@@ -858,7 +858,7 @@ async function reviewRun({
       await invalidate({
         cwd,
         head: commit,
-        branch: info.branch,
+        branch: info.remoteBranch,
       });
       redHeads.add(commit);
     }
@@ -871,7 +871,7 @@ async function reviewRun({
       originallyPushed =
         (await remoteHead({
           cwd,
-          branch: info.branch,
+          branch: info.remoteBranch,
         })) === initialHead;
     } catch (error) {
       if (error.code === 'COMMAND_INTERRUPTED') throw error;
@@ -1001,7 +1001,7 @@ async function reviewRun({
         await updateMarkerQuestions({
           cwd,
           head: initialHead,
-          branch: info.branch,
+          branch: info.remoteBranch,
           config,
           data,
         });
@@ -1240,7 +1240,7 @@ async function reviewRun({
         if (ci && ciHead !== pushedHead) {
           await pushFixes({
             cwd,
-            ...info,
+            branch: info.remoteBranch,
             expected: pushedHead
           });
           pushedHead = ciHead;
@@ -1248,7 +1248,7 @@ async function reviewRun({
         if (
           (await remoteHead({
             cwd,
-            branch: info.branch,
+            branch: info.remoteBranch,
           }).catch((error) => {
             if (error.code === 'COMMAND_INTERRUPTED') throw error;
             return null;
@@ -1453,7 +1453,7 @@ async function reviewRun({
         await publishSuccess({
           cwd,
           head: data.head,
-          branch: info.branch,
+          branch: info.remoteBranch,
           config,
           selection: finalSelection,
           local: localProof,
@@ -1481,7 +1481,7 @@ async function reviewRun({
       try {
         remote = await remoteHead({
           cwd,
-          branch: info.branch,
+          branch: info.remoteBranch,
         });
       } catch (error) {
         if (error.code !== 'COMMAND_INTERRUPTED') remote = null;

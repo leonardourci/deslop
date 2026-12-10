@@ -128,3 +128,55 @@ const r=cp.spawnSync(${JSON.stringify(f.gitBin)},args,{stdio:'inherit'});process
   assert.match(result.stderr, /stale info/);
   assert.equal(f.git('ls-remote', 'origin', 'refs/heads/change').split(/\s/)[0], intervening);
 });
+test('a branch tracking an upstream of another name is checked, pushed and published there', (t) => {
+  const f = createScratchRepo(t);
+  writeFileSync(join(f.root, 'work.txt'), 'bad');
+  f.commit();
+  f.push();
+  f.git('branch', '-m', 'local-name');
+  const s = f.load();
+  s.actions = [
+    {
+      edit: 'good',
+      findings: finding,
+    },
+  ];
+  f.save(s);
+  passed(f.call('run', '--reviewer', 'fixture'));
+  const head = f.git('rev-parse', 'HEAD');
+  assert.equal(
+    f.git('ls-remote', 'origin', 'refs/heads/change').split(/\s/)[0],
+    head,
+  );
+  assert.equal(f.git('ls-remote', 'origin', 'refs/heads/local-name'), '');
+  assert.ok(f.load().github.some((args) => args[0] === 'pr' && args[2] === 'change'));
+  const published = f.call('status', '--publish');
+  passed(published);
+  assert.match(published.stdout, /status: published/);
+});
+test('an upstream that is the default branch is never pushed to', (t) => {
+  const f = createScratchRepo(t);
+  writeFileSync(join(f.root, 'work.txt'), 'bad');
+  f.commit();
+  f.push();
+  f.git('push', '--force', 'origin', 'HEAD:refs/heads/main');
+  f.git('branch', '--set-upstream-to=origin/main');
+  const main = f.git('rev-parse', 'HEAD');
+  const s = f.load();
+  s.actions = [
+    {
+      edit: 'good',
+      findings: finding,
+    },
+  ];
+  f.save(s);
+  passed(f.call('run', '--reviewer', 'fixture', '--base', 'HEAD~1'));
+  assert.equal(
+    f.git('ls-remote', 'origin', 'refs/heads/main').split(/\s/)[0],
+    main,
+  );
+  assert.equal(
+    f.git('ls-remote', 'origin', 'refs/heads/change').split(/\s/)[0],
+    f.git('rev-parse', 'HEAD'),
+  );
+});
