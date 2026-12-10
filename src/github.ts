@@ -73,6 +73,37 @@ export async function repository({ cwd }: { cwd: string }) {
     }),
   ).nameWithOwner;
 }
+export async function originBranch({
+  cwd,
+  branch,
+  defaultBranch
+}: {
+  cwd: string;
+  branch: string;
+  defaultBranch?: string;
+}) {
+  const [remote, mergeRefs] = await Promise.all([
+    optionalGit({
+      cwd,
+      args: ['config', '--get', `branch.${branch}.remote`],
+    }),
+    optionalGit({
+      cwd,
+      args: ['config', '--get-all', `branch.${branch}.merge`],
+    }),
+  ]);
+  const [mergeRef] = mergeRefs?.split('\n') ?? [];
+  if (remote !== 'origin' || !mergeRef?.startsWith('refs/heads/'))
+    return branch;
+  const upstream = mergeRef.slice('refs/heads/'.length);
+  if (!upstream) return branch;
+  defaultBranch ??= (await optionalGit({
+    cwd,
+    args: ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'],
+  }))?.replace(/^origin\//, '');
+  const protectedBranches = [defaultBranch, 'main', 'master'];
+  return protectedBranches.includes(upstream) ? branch : upstream;
+}
 export async function branchInfo({
   cwd,
   override
@@ -112,6 +143,11 @@ export async function branchInfo({
       'BRANCH',
       'Switch off the default branch before running deslop',
     );
+  const remoteBranch = await originBranch({
+    cwd,
+    branch,
+    defaultBranch,
+  });
   let pr: {
     number: number;
     body: string;
@@ -121,7 +157,7 @@ export async function branchInfo({
     const view = JSON.parse(
       await github({
         cwd,
-        args: ['pr', 'view', branch, '--repo', await repository({ cwd }), '--json', 'baseRefName,state,number,body'],
+        args: ['pr', 'view', remoteBranch, '--repo', await repository({ cwd }), '--json', 'baseRefName,state,number,body'],
       }),
     );
     if (view.state === 'OPEN') pr = view;
@@ -146,6 +182,7 @@ export async function branchInfo({
   });
   return {
     branch,
+    remoteBranch,
     defaultBranch,
     base,
     baseRef,

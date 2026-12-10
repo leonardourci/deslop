@@ -435,15 +435,8 @@ async function applyAnswers({
   turn.save();
   return session;
 }
-// A red run leaves no note, so its record is the only proof that this exact head was reviewed.
-function redReview({
-  folder,
-  head
-}: {
-  folder: string;
-  head: string;
-}) {
-  const records = (existsSync(folder) ? readdirSync(folder) : [])
+function branchRecords({ folder }: { folder: string }) {
+  return (existsSync(folder) ? readdirSync(folder) : [])
     .filter((name) => name.endsWith('.json'))
     .flatMap((name) => {
       try {
@@ -455,13 +448,22 @@ function redReview({
         return [];
       }
     })
+    .sort((left, right) => left.record.date.localeCompare(right.record.date));
+}
+function redReview({
+  folder,
+  head
+}: {
+  folder: string;
+  head: string;
+}) {
+  const latest = branchRecords({ folder })
     .filter(({ record }) =>
       record.head === head &&
       record.verdict === 'failed' &&
       record.mode !== 'clean' &&
       record.checks?.length > 0)
-    .sort((left, right) => left.record.date.localeCompare(right.record.date));
-  const latest = records.at(-1);
+    .at(-1);
   return latest && {
     reusedFrom: head,
     record: latest.path,
@@ -539,12 +541,14 @@ async function tryChange({
   turn,
   intent,
   override,
-  selection
+  selection,
+  target
 }: {
   turn: AgentTurn;
   intent?: string;
   override: ReturnType<typeof tryOverride>;
   selection: Selection;
+  target?: string;
 }) {
   const plan = tryPlan({
     override,
@@ -574,7 +578,7 @@ async function tryChange({
       })}${suggestsPrBody({
         data,
         config: turn.config,
-      }) ? `\n\n${PR_TRY_PROMPT}` : ''}`,
+      }) ? `\n\n${PR_TRY_PROMPT}` : ''}${target ? `\n\n${target}` : ''}`,
     });
     if (existsSync(unfixedFile)) unfixed = readFileSync(unfixedFile, 'utf8').trim();
   } finally {
@@ -858,7 +862,7 @@ async function reviewRun({
       await invalidate({
         cwd,
         head: commit,
-        branch: info.branch,
+        branch: info.remoteBranch,
       });
       redHeads.add(commit);
     }
@@ -871,7 +875,7 @@ async function reviewRun({
       originallyPushed =
         (await remoteHead({
           cwd,
-          branch: info.branch,
+          branch: info.remoteBranch,
         })) === initialHead;
     } catch (error) {
       if (error.code === 'COMMAND_INTERRUPTED') throw error;
@@ -945,6 +949,7 @@ async function reviewRun({
           cwd,
           base: info.base,
           head: initialHead,
+          folder: dirname(questionsFile),
         });
     const skills = skillsByPath({
       selection: {
@@ -954,7 +959,7 @@ async function reviewRun({
     });
     let session: Session | undefined;
     if (options.answer) {
-      const proven = reused?.reusedFrom === initialHead;
+      const proven = !reused?.red && reused?.reusedFrom === initialHead;
       const reviewed = proven
         ? reused
         : redReview({
@@ -1001,7 +1006,7 @@ async function reviewRun({
         await updateMarkerQuestions({
           cwd,
           head: initialHead,
-          branch: info.branch,
+          branch: info.remoteBranch,
           config,
           data,
         });
@@ -1013,8 +1018,11 @@ async function reviewRun({
         data,
       });
     } else if (reused) {
-      data.review = reused;
-      data.findings = `Review reused from ${reused.reusedFrom}: the branch diff is unchanged since that passed run. Its findings: ${reused.record}\n`;
+      data.review = {
+        reusedFrom: reused.reusedFrom,
+        record: reused.record,
+      };
+      data.findings = `Review reused from ${reused.reusedFrom}: the branch diff is unchanged since that ${reused.red ? 'run, which ended red on CI' : 'passed run'}. Its findings: ${reused.record}\n`;
       save();
     } else {
       const files = cleanPaths ? undefined : await fileDiffs({
@@ -1119,12 +1127,13 @@ async function reviewRun({
     }
     config = await loadConfig({ places });
     let fixes = 0,
-      tried = Boolean(reused),
+      tried = reused?.tried ?? false,
       checkedHead,
       finalChecks,
       finalSelection,
       localProof;
     for (;;) {
+      delete data.keptReview;
       const head = await git({
         cwd,
         args: ['rev-parse', 'HEAD'],
@@ -1240,24 +1249,34 @@ async function reviewRun({
         if (ci && ciHead !== pushedHead) {
           await pushFixes({
             cwd,
-            ...info,
+            branch: info.remoteBranch,
             expected: pushedHead
           });
           pushedHead = ciHead;
         }
-        if (
-          (await remoteHead({
-            cwd,
-            branch: info.branch,
-          }).catch((error) => {
-            if (error.code === 'COMMAND_INTERRUPTED') throw error;
-            return null;
-          })) !== ciHead
-        )
+        if (!cleanPaths)
+          data.keptReview = {
+            patchId: await patchId({
+              cwd,
+              base: info.base,
+              head: ciHead,
+            }),
+            tried,
+          };
+        const found = await remoteHead({
+          cwd,
+          branch: info.remoteBranch,
+        }).catch((error) => {
+          if (error.code === 'COMMAND_INTERRUPTED') throw error;
+          return undefined;
+        });
+        if (found !== ciHead) {
+          const seen = found === undefined ? 'could not be read' : found ? `is at ${found}` : 'does not exist';
           throw new DeslopError(
             'CI_REQUIRED',
-            'Required CI has not run on this commit; push it and rerun deslop',
+            `Required CI has not run on ${ciHead}: refs/heads/${info.remoteBranch} on origin ${seen}. The review did not fail; push this commit to that ref and rerun deslop`,
           );
+        }
         const requiredChecks = await runChecks({
           cwd,
           dir,
@@ -1271,6 +1290,7 @@ async function reviewRun({
           attempt: data.checks.length,
         });
         data.checks.push(...requiredChecks);
+        if (requiredChecks.every((check) => check.ok)) delete data.keptReview;
         checks = [...checks, ...requiredChecks];
         save();
         await assertCheckState();
@@ -1285,7 +1305,7 @@ async function reviewRun({
             config,
             settings,
             choices,
-            session: await resumedSession({
+            session: session && await resumedSession({
               session,
               data,
               cwd,
@@ -1302,6 +1322,16 @@ async function reviewRun({
           intent,
           override,
           selection: currentSelection,
+          target: reused && !session
+            ? branchTarget({
+                cwd,
+                files: await fileDiffs({
+                  cwd,
+                  base: info.base,
+                  head: completedHead,
+                }),
+              })
+            : undefined,
         });
         session = outcome.session;
         if (outcome.failed) {
@@ -1332,6 +1362,7 @@ async function reviewRun({
         data.verdict = 'failed';
         return data;
       }
+      delete data.keptReview;
       fixes++;
       const revertedBefore = data.reverted?.length ?? 0;
       session = await agentEdits({
@@ -1453,7 +1484,7 @@ async function reviewRun({
         await publishSuccess({
           cwd,
           head: data.head,
-          branch: info.branch,
+          branch: info.remoteBranch,
           config,
           selection: finalSelection,
           local: localProof,
@@ -1481,7 +1512,7 @@ async function reviewRun({
       try {
         remote = await remoteHead({
           cwd,
-          branch: info.branch,
+          branch: info.remoteBranch,
         });
       } catch (error) {
         if (error.code !== 'COMMAND_INTERRUPTED') remote = null;
@@ -1764,12 +1795,19 @@ async function dirtyCommitPaths({
 async function reusableReview({
   cwd,
   base,
-  head
+  head,
+  folder
 }: {
   cwd: string;
   base: string;
   head: string;
-}) {
+  folder: string;
+}): Promise<{
+  reusedFrom: string;
+  record: string;
+  red?: boolean;
+  tried?: boolean;
+} | undefined> {
   const noted = new Set(
     (await optionalGit({
       cwd,
@@ -1785,7 +1823,10 @@ async function reusableReview({
   }))
     .split('\n')
     .filter((commit) => noted.has(commit));
-  if (!commits.length) return undefined;
+  const latestCheckedRun = branchRecords({ folder })
+    .filter(({ record }) => record.keptReview || record.checks?.length)
+    .at(-1);
+  if (!commits.length && !latestCheckedRun?.record.keptReview) return undefined;
   const current = await patchId({
     cwd,
     base,
@@ -1816,8 +1857,16 @@ async function reusableReview({
       return {
         reusedFrom: commit,
         record: marker.run,
+        tried: true,
       };
   }
+  if (latestCheckedRun?.record.keptReview?.patchId === current)
+    return {
+      reusedFrom: latestCheckedRun.record.head,
+      record: latestCheckedRun.path,
+      red: true,
+      tried: latestCheckedRun.record.keptReview.tried,
+    };
   return undefined;
 }
 async function invalidate({

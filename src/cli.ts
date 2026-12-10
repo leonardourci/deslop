@@ -27,7 +27,7 @@ import { dirtyPaths, optionalGit } from './git.ts';
 import { initAnswers, requiredValue } from './prompt.ts';
 import { DEFAULT_SKILLS, canonicalSkill } from './instructions.ts';
 import { runningAgent } from './review.ts';
-import { branchInfo } from './github.ts';
+import { branchInfo, originBranch } from './github.ts';
 import { publishSuccess } from './publication.ts';
 import type { Places, RunOptions } from './types.ts';
 
@@ -396,20 +396,26 @@ async function status({
     process.exitCode = 2;
   }
   if (options.publish) {
-    const branch = await git({
-      cwd,
-      args: ['symbolic-ref', '--short', 'HEAD'],
-    });
     try {
       const config = await loadConfig({ places });
+      let remoteBranch;
       let selection;
       if (Array.isArray(marker.ciChecks) && Array.isArray(marker.requiredCI)) {
+        const branch = await git({
+          cwd,
+          args: ['symbolic-ref', '--short', 'HEAD'],
+        });
+        remoteBranch = await originBranch({
+          cwd,
+          branch,
+        });
         selection = {
           checks: marker.ciChecks,
           requiredChecks: marker.requiredCI,
         };
       } else {
         const info = await branchInfo({ cwd });
+        remoteBranch = info.remoteBranch;
         const paths = (
           await git({
             cwd,
@@ -436,7 +442,7 @@ async function status({
       } = await publishSuccess({
         cwd,
         head,
-        branch,
+        branch: remoteBranch,
         config,
         selection,
         blockers: marker.questions?.blockers ?? 0,

@@ -172,6 +172,10 @@ export type RunData = {
     reusedFrom: string;
     record?: string;
   };
+  keptReview?: {
+    patchId: string;
+    tried: boolean;
+  };
   cost?: Cost;
   questions?: QuestionCounts;
   unparsedQuestions?: number;
