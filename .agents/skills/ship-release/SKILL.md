@@ -11,7 +11,7 @@ Release only when the owner says "release". Read [release.yml](../../../.github/
 
 1. Fetch `origin/main` and tags. Read the pending changesets on `origin/main` (`.changeset/*.md`). If all are empty or there are none, there is nothing to release: say so.
 2. Review every PR merged since the last release tag with `gh-axi`. Read the diff when the user impact is unclear.
-3. Check that the bumps fit: minor for features and breaking changes (deslop is below 1.0), patch otherwise. Fix a wrong one through its own PR before going on only when it would change the version number or leave a user-visible change out of the pending changesets. When another pending changeset already gives the same version and the notes come out the same, skip that PR and name the changeset in the final report.
+3. Check that the bumps fit: minor for features and breaking changes (deslop is below 1.0), patch otherwise. If a wrong bump would change the version number or leave a user-visible change out of the pending changesets, fix that changeset through its own PR before going on. Otherwise go on and name it in the final report.
 4. Create `release/next` from `origin/main`, run `npm ci --ignore-scripts` and `npm run version-packages`, and read the new version from `package.json`. Rename the branch to `release/<version>` and confirm `v<version>` does not exist.
 5. Commit the version bump and removed changesets as `release: <version>` and push the branch.
 
