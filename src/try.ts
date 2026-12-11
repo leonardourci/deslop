@@ -1,71 +1,120 @@
-import { DeslopError } from './process.ts';
-import { FIX_OR_ASK } from './editor-contract.ts';
-import type { Config, Selection, TryMode } from './types.ts';
+import { DeslopError } from './process.ts'
+import { FIX_OR_ASK } from './editor-contract.ts'
+import type { Config, Selection, TryMode } from './types.ts'
 
-export const TRY_MODES: TryMode[] = ['none', 'code', 'ui'];
+export const TRY_MODES: TryMode[] = [
+  'none',
+  'code',
+  'ui',
+]
+
+function trySection({
+  lines,
+  start,
+}: {
+  lines: string[]
+  start: number
+}) {
+  if (start < 0) {
+    return []
+  }
+
+  const level = lines[start].match(/^#+/)[0].length
+  const sectionEnd = new RegExp(`^#{1,${level}}\\s`)
+  const section: number[] = []
+  let fenced = false
+
+  for (
+    let index = start + 1;
+    index < lines.length && (fenced || !sectionEnd.test(lines[index]));
+    index++
+  ) {
+    fenced = /^\s*(`{3,}|~{3,})/.test(lines[index]) ? !fenced : fenced
+    section.push(index)
+  }
+
+  return section
+}
 
 export function tryOverride({ intent }: { intent?: string }) {
-  const lines = (intent ?? '').replace(/<!--[\s\S]*?-->/g, '').split('\n');
-  const start = lines.findIndex((line) => /^#{1,6}\s+how to try (this|it)\s*#*\s*$/i.test(line));
-  const section: number[] = [];
-  if (start >= 0) {
-    const level = lines[start].match(/^#+/)[0].length;
-    const sectionEnd = new RegExp(`^#{1,${level}}\\s`);
-    let fenced = false;
-    for (let index = start + 1; index < lines.length; index++) {
-      if (!fenced && sectionEnd.test(lines[index])) break;
-      if (/^\s*(`{3,}|~{3,})/.test(lines[index])) fenced = !fenced;
-      section.push(index);
+  const lines = (intent ?? '').replace(
+    /<!--[\s\S]*?-->/g,
+    '',
+  ).split('\n')
+  const start = lines.findIndex(line => /^#{1,6}\s+how to try (this|it)\s*#*\s*$/i.test(line))
+  const section = trySection({
+    lines,
+    start,
+  })
+  let mode: TryMode | undefined
+  let modeLine = -1
+
+  lines.forEach((
+    line,
+    index,
+  ) => {
+    const match = line.replace(
+      /[*_`]/g,
+      '',
+    ).match(/^\s*(?:-\s+)?try:\s*(.*?)\s*$/i)
+
+    if (!match) {
+      return
     }
-  }
-  let mode: TryMode | undefined;
-  let modeLine = -1;
-  for (const [index, line] of lines.entries()) {
-    const match = line.replace(/[*_`]/g, '').match(/^\s*(?:-\s+)?try:\s*(.*?)\s*$/i);
-    if (!match) continue;
-    const value = match[1].toLowerCase() as TryMode;
-    if (TRY_MODES.includes(value)) {
-      if (modeLine === -1) {
-        mode = value;
-        modeLine = index;
-      }
-      continue;
+
+    const value = match[1].toLowerCase() as TryMode
+    const valid = TRY_MODES.includes(value)
+
+    if (valid && modeLine === -1) {
+      mode = value
+      modeLine = index
     }
-    if (section.includes(index))
+
+    if (!valid && section.includes(index)) {
       throw new DeslopError(
         'USAGE',
         `How to try it: use Try: none, code or ui, not "${match[1]}"`,
-      );
-  }
-  const guidance = section
-    .filter((index) => index !== modeLine)
-    .map((index) => lines[index])
+      )
+    }
+  })
+  const guidance = section.filter(index => index !== modeLine).map(index => lines[index])
     .join('\n')
-    .trim();
+    .trim()
+
   return {
     mode,
     guidance: guidance || undefined,
-  };
+  }
 }
 
 export function tryPlan({
   override,
   config,
-  selection
+  selection,
 }: {
-  override: ReturnType<typeof tryOverride>;
-  config: Config;
-  selection: Pick<Selection, 'kinds'>;
+  override: ReturnType<typeof tryOverride>
+  config: Config
+  selection: Pick<Selection, 'kinds'>
 }) {
   const kindMode = config.kinds
-    .filter((kind) => selection.kinds.includes(kind.name))
-    .map((kind) => TRY_MODES.indexOf(kind.try ?? 'none'))
-    .reduce((highest, rank) => Math.max(highest, rank), 0);
+    .filter(kind => selection.kinds.includes(kind.name))
+    .map(kind => TRY_MODES.indexOf(kind.try ?? 'none'))
+    .reduce(
+      (
+        highest,
+        rank,
+      ) => Math.max(
+        highest,
+        rank,
+      ),
+      0,
+    )
+
   return {
     mode: override.mode ?? TRY_MODES[kindMode],
     source: override.mode ? ('intent' as const) : ('kind' as const),
     guidance: override.guidance,
-  };
+  }
 }
 
 export function tryPrompt({
@@ -74,19 +123,20 @@ export function tryPrompt({
   notes,
   scratch,
   unfixedFile,
-  findingsFile
+  findingsFile,
 }: {
-  mode: TryMode;
-  guidance?: string;
-  notes?: string;
-  scratch: string;
-  unfixedFile: string;
-  findingsFile: string;
+  mode: TryMode
+  guidance?: string
+  notes?: string
+  scratch: string
+  unfixedFile: string
+  findingsFile: string
 }) {
   const exercise =
-    'Exercise the changed behavior directly with real cases: call the changed functions, run the CLI or hit the API, including edge cases. Try only what the change touches.';
+    'Exercise the changed behavior directly with real cases: call the changed functions, run the CLI or hit the API, including edge cases. Try only what the change touches.'
   const screen =
-    'Then start the app yourself, using the notes and guidance below, and drive the changed screens in a headless browser of your choice. Stop every process you started before you finish.';
+    'Then start the app yourself, using the notes and guidance below, and drive the changed screens in a headless browser of your choice. Stop every process you started before you finish.'
+
   return [
     `The checks pass. Now try the change yourself to find bugs the checks missed. Try mode: ${mode}.`,
     mode === 'ui' ? `${exercise} ${screen}` : exercise,
@@ -101,5 +151,5 @@ export function tryPrompt({
       : 'The intent gives no try guidance; exercise what the diff changes.',
   ]
     .filter(Boolean)
-    .join('\n\n');
+    .join('\n\n')
 }
