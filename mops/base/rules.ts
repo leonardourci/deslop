@@ -180,7 +180,10 @@ export const noSuppressions: Rule.RuleModule = {
     return {
       Program() {
         context.sourceCode.getAllComments().forEach(comment => {
-          if (/eslint-(?:disable|enable)|@ts-(?:ignore|nocheck|expect-error)\b/u.test(comment.value)) {
+          const eslintDirective = /^\s*eslint-(?:disable(?:-(?:next-)?line)?|enable)(?:\s|$)/u
+          const typescriptDirective = /^\s*[/*]*\s*@ts-(?:ignore|nocheck|expect-error)/mu
+
+          if (eslintDirective.test(comment.value) || typescriptDirective.test(comment.value)) {
             context.report({
               loc: comment.loc,
               messageId: 'suppression',

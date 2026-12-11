@@ -203,6 +203,7 @@ test(
     const rules = await lint({
       code: `/* SPDX-License-Identifier: Apache-2.0 */
 // @ts-check
+// KEEP: The manual quotes eslint-disable and @ts-ignore as examples.
 export const field = 1
 `,
     })
