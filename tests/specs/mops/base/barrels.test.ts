@@ -18,5 +18,8 @@ test('rejects forwarding an import as the default export', async () => {
   const [local] = await eslint.lintText('const value = true\n\nexport default value\n')
 
   assert.ok(forwarded.messages.some(message => message.ruleId === 'deslop/no-barrels'))
-  assert.equal(local.errorCount, 0)
+  assert.equal(
+    local.errorCount,
+    0,
+  )
 })
