@@ -58,6 +58,7 @@ test(
       'src',
       'docs',
       'eslint',
+      'mops',
       'skills',
       'README.md',
       'package.json',
