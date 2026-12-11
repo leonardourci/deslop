@@ -69,7 +69,7 @@ test(
         f.root,
         'changed.js',
       ),
-      'export const value = 1;',
+      'export const value = 1\n',
     )
     f.commit()
     passed({
@@ -441,7 +441,7 @@ test(
     const s = f.load()
     s.actions = [
       {},
-      { files: { 'bad.js': 'export const value=1;' } },
+      { files: { 'bad.js': 'export const value = 1\n' } },
     ]
     f.save({ value: s })
     passed({

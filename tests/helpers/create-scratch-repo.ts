@@ -275,7 +275,7 @@ export function createScratchRepo({ t }: { t: TestContext }) {
       root,
       'check.cjs',
     ),
-    "if(require('node:fs').readFileSync('work.txt','utf8')!=='good'){console.error('FAIL work: expected good\\n'+Array(40).fill('failure detail').join('\\n'));process.exit(1)}console.log('passed')",
+    "const { readFileSync } = require('node:fs')\nconst FAILURE_DETAIL_LINES = 40\nconst work = readFileSync(\n  'work.txt',\n  'utf8',\n)\n\nif (work !== 'good') {\n  const failureDetails = Array(FAILURE_DETAIL_LINES).fill('failure detail')\n    .join('\\n')\n  process.stderr.write('FAIL work: expected good\\n' + failureDetails + '\\n')\n  process.exit(1)\n}\n\nprocess.stdout.write('passed\\n')\n",
   )
   commit()
   const call = ({ args = [] }: { args?: string[] }) =>
