@@ -113,5 +113,38 @@ assert.equal(result.errorCount, 0, JSON.stringify(result.messages))
       0,
       result.stdout + result.stderr,
     )
+    const isolated = join(
+      f.home,
+      'isolated',
+    )
+    mkdirSync(isolated)
+    writeFileSync(
+      join(
+        f.root,
+        'deslop.config.json',
+      ),
+      '{',
+    )
+    const factoryConsumer = join(
+      f.home,
+      'factory-consumer.mjs',
+    )
+    writeFileSync(factoryConsumer, `
+import assert from 'node:assert/strict'
+import { createConfig } from 'deslop/eslint/factory'
+assert.ok(createConfig({root: process.argv[2]}).length > 0)
+`)
+    const factory = spawnSync(process.execPath, [
+      factoryConsumer,
+      isolated,
+    ], {
+      cwd: f.root,
+      encoding: 'utf8',
+    })
+    assert.equal(
+      factory.status,
+      0,
+      factory.stdout + factory.stderr,
+    )
   },
 )

@@ -46,6 +46,7 @@
   "exports": {
     "./eslint": "./bin/eslint.js",
     "./package.json": "./package.json",
-    "./*": "./*"
+    "./*": "./*",
+    "./eslint/factory": "./bin/eslint-factory.js"
   }
 }
