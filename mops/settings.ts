@@ -44,6 +44,10 @@ export function validateMopSettings({ config }: { config: unknown }) {
     throw new Error('Config must be an object')
   }
 
+  if (settings.facts !== undefined) {
+    validateFacts({ facts: settings.facts })
+  }
+
   if (settings.mops !== undefined) {
     validateMops({ mops: settings.mops })
   }

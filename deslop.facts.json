@@ -1,9 +1,0 @@
-{
-  "tools": [
-    "src/cli.ts",
-    "src/cli/**/*.ts",
-    "src/run/publication.ts",
-    "src/local.ts",
-    "tests/helpers/fake-*.ts"
-  ]
-}

@@ -126,6 +126,7 @@ export function validateConfig({
     'prBody',
     'testLayout',
     'mops',
+    'facts',
     'maxLines',
     'comments',
     'logging',

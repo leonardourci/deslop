@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { passed } from '../../helpers/run-deslop.ts'
@@ -475,3 +475,62 @@ test(
     )
   },
 )
+
+for (const location of [
+  'repo',
+  'machine',
+]) {
+  test(`selected configuration facts reach fallback lint from ${location}`, t => {
+    const f = lintFixture({ t })
+    f.config.facts = { tools: ['tool.js'] }
+    f.configure()
+    writeFileSync(
+      join(
+        f.root,
+        'tool.js',
+      ),
+      "console.log('ready')\n",
+    )
+
+    if (location === 'machine') {
+      const source = join(
+        f.home,
+        'config-source.json',
+      )
+      writeFileSync(
+        source,
+        JSON.stringify(f.config),
+      )
+      unlinkSync(join(
+        f.root,
+        'deslop.config.json',
+      ))
+      passed({
+        result: f.call({
+          args: [
+            'init',
+            '--machine',
+            '--config',
+            source,
+          ],
+        }),
+      })
+    }
+
+    f.commit()
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--local',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    assert.equal(
+      lintCheck({ f }).ok,
+      true,
+    )
+  })
+}

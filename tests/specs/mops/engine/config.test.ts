@@ -99,9 +99,9 @@ test(
     writeFileSync(
       join(
         root,
-        'deslop.facts.json',
+        'deslop.config.json',
       ),
-      '{"rules":{}}',
+      '{"facts":{"rules":{}}}',
     )
     assert.throws(
       () => createConfig({ root }),
@@ -151,4 +151,72 @@ test('JSON arrays cannot coerce mop or policy modes into valid settings', t => {
       /must be|must map/,
     )
   })
+})
+
+test('one config supplies facts and explicit factory facts replace them', async t => {
+  const root = mkdtempSync(join(
+    tmpdir(),
+    'deslop-config-facts-',
+  ))
+  t.after(() => rmSync(
+    root,
+    {
+      recursive: true,
+      force: true,
+    },
+  ))
+  writeFileSync(join(
+    root,
+    'deslop.config.json',
+  ), JSON.stringify({
+    maxLines: 1,
+    facts: {
+      tools: ['cli.js'],
+      data: ['data.js'],
+    },
+  }))
+
+  const lint = async ({ facts }: {
+    facts?: {
+      tools?: string[]
+      data?: string[]
+    }
+  } = {}) => {
+    const eslint = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: createConfig({
+        root,
+        facts,
+      }),
+    })
+    const [tool] = await eslint.lintText(
+      "console.log('ready')\n",
+      { filePath: 'cli.js' },
+    )
+    const [data] = await eslint.lintText(
+      'export const first = 0\nexport const second = 1\n',
+      { filePath: 'data.js' },
+    )
+
+    return {
+      tool,
+      data,
+    }
+  }
+
+  const fromConfig = await lint()
+  assert.equal(
+    fromConfig.tool.errorCount,
+    0,
+    JSON.stringify(fromConfig.tool.messages),
+  )
+  assert.equal(
+    fromConfig.data.errorCount,
+    0,
+    JSON.stringify(fromConfig.data.messages),
+  )
+  const overridden = await lint({ facts: {} })
+  assert.ok(overridden.tool.messages.some(({ ruleId })=>ruleId === 'no-console'))
+  assert.ok(overridden.data.messages.some(({ ruleId })=>ruleId === 'max-lines'))
 })

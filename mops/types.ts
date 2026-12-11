@@ -6,6 +6,7 @@ export type TestLayout = 'specs' | 'colocated' | {
   helpers?: string[]
 }
 export type MopSettings = {
+  facts?: Facts
   mops?: Record<string, MopMode>
   maxLines?: number
   comments?: 'strict' | 'off'

@@ -52,6 +52,7 @@ export function lintInvocation({
       files,
       settings: {
         mops: config.mops,
+        facts: config.facts,
         maxLines: config.maxLines,
         comments: config.comments,
         logging: config.logging,

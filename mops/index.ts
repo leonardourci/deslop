@@ -12,17 +12,15 @@ export function createConfig({
     root,
     name: 'deslop.config.json',
   }) as MopSettings,
-  facts = readOptionalJson({
-    root,
-    name: 'deslop.facts.json',
-  }) as Facts,
+  facts,
 }: {
   root: string
   config?: MopSettings
   facts?: Facts
 }): Linter.Config[] {
   validateMopSettings({ config })
-  validateFacts({ facts })
+  const selectedFacts = facts === undefined ? config.facts ?? {} : facts
+  validateFacts({ facts: selectedFacts })
   const current = packageContext({ root })
   const context = {
     ...current,
@@ -41,7 +39,7 @@ export function createConfig({
 
     return mop.flatConfig({
       ...config,
-      facts,
+      facts: selectedFacts,
     })
   })
 }
