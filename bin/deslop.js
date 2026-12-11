@@ -1,4 +1,4 @@
 #!/usr/bin/env node
-import { createJiti } from 'jiti';
+import { createJiti } from 'jiti'
 
-await createJiti(import.meta.url).import('../src/cli.ts');
+await createJiti(import.meta.url).import('../src/cli.ts')
