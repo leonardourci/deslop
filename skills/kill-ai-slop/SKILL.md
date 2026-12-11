@@ -20,7 +20,9 @@ labels, needless headings and repeated explanations. Keep lists when they make s
 easier to follow.
 
 Delete code comments by default, including doc comments on exported functions. Keep license
-headers and type annotations a type checker reads, such as JSDoc types in JavaScript.
+headers and type annotations a type checker reads, such as JSDoc types in JavaScript. A necessary
+non-obvious reason may stay as `// KEEP: reason`; a KEEP label does not rescue narration. Never
+keep lint-disable/enable or TypeScript suppression comments.
 
 When a deleted comment carried meaning, put that meaning into the code by renaming the function,
 constant or variable, or extracting a well-named step. Only when no name can carry it does the reason

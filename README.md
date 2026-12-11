@@ -105,7 +105,43 @@ Machine preferences live in `~/.deslop/settings.json`: `reviewer`, `reviewerMode
 
 Custom providers use `reviewers.<name>.command` as an argv array and receive the prompt on stdin. Like Codex and Claude, they write their findings as plain text into the run's review file, whose path is in the prompt and in `DESLOP_FINDINGS_FILE`. An optional `resume` argv array substitutes `{sessionId}`; to support it, the command prints `{ "sessionId": "..." }` as its last stdout line. Other output is ignored. Custom commands must restrict themselves to file editing; deslop refuses unexpected git-state changes.
 
-Deslop runs a fallback ESLint pass on changed JS/TS files when the selected commands and active CI do not already name lint. An optional CI lint check does not suppress the fallback under `--local`. It uses the repository's ESLint config when present, otherwise the shipped recommended and house rules: no unused variables/imports, no em dashes in strings/comments, and separate lines for multi-entry objects, patterns and type literals. Set `fallbackLint: false` to disable the fallback, including when an opaque command already lints.
+Deslop runs a fallback ESLint pass on changed JS/TS files when the selected commands and active CI do not already name lint. An optional CI lint check does not suppress the fallback under `--local`. It uses the repository's ESLint config when present, otherwise the opinionated base mop. Set `fallbackLint: false` to disable that fallback; it leaves the repository's normal lint command active.
+
+To use the same rules in normal ESLint, install deslop as a pinned local dependency and spread its public config in `eslint.config.js`:
+
+```js
+import deslop from 'deslop/eslint'
+
+export default [...deslop]
+```
+
+The base mop catches unsafe TypeScript escapes, unused names, nested control flow, magic numbers, forwarding barrels, non-ASCII declaration names, unnecessary comments, raw application console calls and files over 1,000 lines. It also fixes the shared line-break and whitespace rules. See [the rule examples](mops/base/README.md). Existing repository ESLint configs retain precedence during review; this release does not rewrite them or change `deslop init`.
+
+Settings live beside the existing commands and kinds in `deslop.config.json`:
+
+```json
+{
+  "mops": { "base": "auto" },
+  "maxLines": 1000,
+  "comments": "strict",
+  "logging": "app",
+  "testLayout": "specs"
+}
+```
+
+`mops` accepts `auto`, `on` or `off` for each shipped mop. This release ships `base`, which detects every repository; an unknown mop is an error. Stack mops and setup wiring will be added separately. `comments` accepts `strict` or `off`; suppression directives remain forbidden in either mode. `logging` accepts `app` or `off`. `testLayout: "colocated"` permits feature-adjacent tests; the default requires `tests/specs/<feature>/`, and the existing custom spec/helper glob object remains supported.
+
+Project facts belong in the optional `deslop.facts.json`. Only explicit generated/data files bypass the line limit, and tool files may print console output:
+
+```json
+{
+  "generated": ["src/generated/**"],
+  "data": ["src/translations/**"],
+  "tools": ["scripts/**", "src/cli.ts"]
+}
+```
+
+The public `createConfig({ root, config, facts })` factory from `deslop/eslint` accepts explicit settings/facts instead of reading those files. Malformed files, unsupported facts and invalid limits fail the lint command.
 
 For machine-only skill changes, set `DESLOP_INSTRUCTIONS` to a JSON file outside the repo. Values are paths relative to that JSON file, or `false`; each entry overrides just that skill:
 
