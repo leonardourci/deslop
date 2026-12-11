@@ -11,7 +11,6 @@ const INSTRUCTION_ROOTS = [
 ]
 const split = ({ value }: { value: string }) => value.split('\0').filter(Boolean)
 
-// KEEP: Null unless the path is a regular file inside cwd, not reached through a symlinked directory.
 export function regularFile({
   cwd,
   path,

@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path'
 import { ESLint } from 'eslint'
 import { FlatCompat } from '@eslint/eslintrc'
 import js from '@eslint/js'
-import shipped from '../eslint/default.config.ts'
+import { createConfig } from '../mops/index.ts'
+import type { MopSettings } from '../mops/types.ts'
 
 const flatNames = [
   'eslint.config.js',
@@ -119,15 +120,20 @@ function groupFile({
 function lintOptions({
   cwd,
   config,
+  settings,
 }: {
   cwd: string
   config: RepoConfig | null
+  settings: MopSettings
 }): ESLint.Options {
   if (!config) {
     return {
       cwd,
       overrideConfigFile: true,
-      overrideConfig: shipped,
+      overrideConfig: createConfig({
+        root: cwd,
+        config: settings,
+      }),
     }
   }
 
@@ -154,6 +160,7 @@ function lintOptions({
 
 async function main() {
   let input = ''
+  process.stdin.setEncoding('utf8')
 
   for await (const chunk of process.stdin) {
     input += chunk
@@ -162,9 +169,11 @@ async function main() {
   const {
     cwd,
     files,
+    settings,
   }: {
     cwd: string
     files: string[]
+    settings: MopSettings
   } = JSON.parse(input)
   const groups = new Map<string, Group>()
   files.forEach(file => groupFile({
@@ -178,11 +187,12 @@ async function main() {
     config,
     files: scope,
   } of groups.values()) {
-    // KEEP: ESLint resolves existing file paths before considering glob patterns.
     const eslint = new ESLint(lintOptions({
       cwd,
       config,
+      settings,
     }))
+    // KEEP: Existing paths are resolved before glob patterns, including names with glob characters.
     results.push(...await eslint.lintFiles(scope))
   }
 

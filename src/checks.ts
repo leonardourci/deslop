@@ -156,13 +156,11 @@ export async function runChecks({
       dir,
       config,
       selection,
-      head,
       attempt,
       beforeCommand,
       afterCommand,
       localCommands,
       paths,
-      ci,
     })
   }
 
@@ -204,7 +202,7 @@ async function runLocalChecks({
   afterCommand,
   localCommands,
   paths,
-}: Parameters<typeof runChecks>[0]): Promise<Check[]> {
+}: Omit<Parameters<typeof runChecks>[0], 'ci' | 'head'>): Promise<Check[]> {
   const checks: Check[] = []
 
   for (const [

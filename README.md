@@ -107,7 +107,7 @@ Custom providers use `reviewers.<name>.command` as an argv array and receive the
 
 Deslop runs a fallback ESLint pass on changed JS/TS files when the selected commands and active CI do not already name lint. An optional CI lint check does not suppress the fallback under `--local`. It uses the repository's ESLint config when present, otherwise the opinionated base mop. Set `fallbackLint: false` to disable that fallback; it leaves the repository's normal lint command active.
 
-To use the same rules in normal ESLint, install deslop as a pinned local dependency and spread its public config in `eslint.config.js`:
+Install deslop as a pinned local dependency and spread its public config in `eslint.config.mjs`:
 
 ```js
 import deslop from 'deslop/eslint'

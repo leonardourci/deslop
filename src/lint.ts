@@ -50,6 +50,12 @@ export function lintInvocation({
     input: JSON.stringify({
       cwd,
       files,
+      settings: {
+        mops: config.mops,
+        maxLines: config.maxLines,
+        comments: config.comments,
+        logging: config.logging,
+      },
     }),
   }
 }

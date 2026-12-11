@@ -98,7 +98,6 @@ function publishLock({
   file: string
 }) {
   try {
-    // KEEP: Publishing a populated directory prevents an empty replacement lock.
     renameSync(
       prepared,
       file,

@@ -152,13 +152,12 @@ export const noBarrels: Rule.RuleModule = {
   },
   create(context) {
     return {
-      'ExportAllDeclaration, ExportNamedDeclaration'(node) {
-        const forwardsImport = node.specifiers?.some(specifier =>
-          specifier.local && binding({
-            node: specifier.local,
-            source: context.sourceCode,
-          })?.defs
-            .some(definition => definition.type === 'ImportBinding'))
+      'ExportAllDeclaration, ExportNamedDeclaration, ExportDefaultDeclaration'(node) {
+        const names = node.specifiers?.map(specifier => specifier.local) ?? [node.declaration]
+        const forwardsImport = names.some(name => name?.type === 'Identifier' && importedBinding({
+          node: name,
+          source: context.sourceCode,
+        }))
 
         if (node.source || forwardsImport) {
           context.report({
@@ -385,12 +384,10 @@ const importedCall = ({
     return false
   }
 
-  const variable = binding({
+  return importedBinding({
     node: root,
     source,
   })
-
-  return variable?.defs.some(definition => definition.type === 'ImportBinding') ?? false
 }
 
 const externalContract = ({
@@ -450,6 +447,14 @@ const binding = ({
 
   return scope?.set.get(node.name)
 }
+
+const importedBinding = ({
+  node,
+  source,
+}) => binding({
+  node,
+  source,
+})?.defs.some(definition => definition.type === 'ImportBinding') ?? false
 
 const knownCallback = ({
   node,

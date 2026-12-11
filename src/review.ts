@@ -674,7 +674,6 @@ function codexSession({ line }: { line: string }) {
 
     return event.type === 'thread.started' ? event.thread_id : undefined
   } catch {
-    // KEEP: Provider diagnostics may accompany JSON events.
     return undefined
   }
 }
