@@ -420,3 +420,26 @@ test('type-checker JSDoc and reference directives survive strict comments withou
   )
   assert.ok(prose.includes('deslop/only-keep-comments'))
 })
+
+test(
+  'exported functions keep named arguments when also used as collection callbacks',
+  async () => {
+    const { ESLint: Linter } = await import('eslint')
+    const { createConfig: createMopConfig } = await import('../../../../mops/index.ts')
+    const { default: strictAssert } = await import('node:assert/strict')
+    const lint = new Linter({
+      overrideConfigFile: true,
+      overrideConfig: createMopConfig({ root: process.cwd() }),
+    })
+    const [result] = await lint.lintText(
+      'export const double = value => value + value\nexport const values = [1].map(double)\n',
+      { filePath: 'exported-callback.js' },
+    )
+
+    strictAssert.deepEqual(
+      result.messages.filter(message => message.ruleId === 'deslop/object-params')
+        .map(message => message.line),
+      [1],
+    )
+  },
+)

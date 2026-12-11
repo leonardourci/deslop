@@ -518,6 +518,13 @@ const registeredCallback = ({
   source,
 }) => {
   const declaration = node.parent.type === 'VariableDeclarator' ? node.parent : node
+  const statement = declaration.type === 'VariableDeclarator' ? declaration.parent : declaration
+
+  if (statement.parent.type === 'ExportNamedDeclaration'
+    || statement.parent.type === 'ExportDefaultDeclaration') {
+    return false
+  }
+
   const reads = source.getDeclaredVariables(declaration)
     .filter(variable => variable.identifiers.includes(declaration.id))
     .flatMap(variable => variable.references.filter(reference => reference.isRead()))

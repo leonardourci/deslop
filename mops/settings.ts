@@ -52,9 +52,8 @@ export function validateMopSettings({ config }: { config: unknown }) {
     validateMops({ mops: settings.mops })
   }
 
-  const invalidMaxLines = !Number.isInteger(settings.maxLines) || Number(settings.maxLines) <= 0
-
-  if (settings.maxLines !== undefined && invalidMaxLines) {
+  if (settings.maxLines !== undefined
+    && (!Number.isInteger(settings.maxLines) || settings.maxLines <= 0)) {
     throw new Error('maxLines must be a positive integer')
   }
 
@@ -82,7 +81,7 @@ function validateMops({ mops }: { mops: unknown }) {
     throw new Error('mops must map names to auto, on or off')
   }
 
-  ;(Object.entries(mops)).forEach(([
+  Object.entries(mops).forEach(([
     name,
     mode,
   ]) => {
@@ -112,7 +111,7 @@ function validateTestLayout({ layout }: { layout: unknown }) {
     [
       'specs',
       'helpers',
-    ].includes(key) && globs({ value: value }) && (value as unknown[]).length > 0)) {
+    ].includes(key) && globs({ value }) && (value as unknown[]).length > 0)) {
     throw new Error('testLayout takes nonempty "specs" and "helpers" glob lists or specs or colocated')
   }
 }
@@ -126,11 +125,11 @@ export function validateFacts({ facts }: { facts: unknown }) {
     throw new Error('Unsupported facts; use generated, data or tools glob lists')
   }
 
-  ;(Object.entries(facts)).forEach(([
+  Object.entries(facts).forEach(([
     name,
     value,
   ]) => {
-    if (!globs({ value: value })) {
+    if (!globs({ value })) {
       throw new Error(`Fact ${name} must be a list of nonempty globs`)
     }
   })

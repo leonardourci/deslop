@@ -175,7 +175,10 @@ export function validateOptions({
   options: CliOptions
   positionals: string[]
 }) {
-  if (!allowed[command]) {
+  if (!Object.hasOwn(
+    allowed,
+    command,
+  )) {
     throw new DeslopError(
       'USAGE',
       `Unknown command: ${command}`,
