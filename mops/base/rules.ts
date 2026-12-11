@@ -241,10 +241,14 @@ export const entriesOnLines: Rule.RuleModule = {
         return
       }
 
-      const open = source.getTokenBefore(entries[0])
+      const array = node.type === 'ArrayExpression' || node.type === 'ArrayPattern'
+      const open = array ? source.getFirstToken(node) : source.getTokenBefore(entries[0])
       const last = entries.at(-1)
       const after = source.getTokenAfter(last)
-      const close = after.value === ',' ? source.getTokenAfter(after) : after
+      const close = array ? source.getLastToken(node) : afterComma({
+        source,
+        token: after,
+      })
       const multiline = entries.length > 1 || (force && open.loc.end.line !== close.loc.start.line)
 
       if (!multiline) {
@@ -261,16 +265,25 @@ export const entriesOnLines: Rule.RuleModule = {
       const gaps = entries.flatMap((
         entry,
         index,
-      ) =>
-        entry.loc.start.line === previous[index].loc.end.line
-          ? [[
-            source.getTokenBefore(entry).range[1],
-            entry.range[0],
-          ]] : [])
+      ) => {
+        const separator = source.getTokenBefore(entry, {
+          filter: token => !array || token.value !== '(',
+        })
+        const start = array ? source.getTokenAfter(separator) : entry
 
-      if (last.loc.end.line === close.loc.start.line) {
+        return start.loc.start.line === previous[index].loc.end.line
+          ? [[
+            separator.range[1],
+            start.range[0],
+          ]] : []
+      })
+
+      const beforeClose = source.getTokenBefore(close)
+      const finalEntryEnd = array ? beforeClose.loc.end.line : last.loc.end.line
+
+      if (finalEntryEnd === close.loc.start.line) {
         gaps.push([
-          source.getTokenBefore(close).range[1],
+          beforeClose.range[1],
           close.range[0],
         ])
       }
@@ -367,6 +380,11 @@ export const noEmDash: Rule.RuleModule = {
     }
   },
 }
+
+const afterComma = ({
+  source,
+  token,
+}) => token.value === ',' ? source.getTokenAfter(token) : token
 
 const unwrap = ({ node }) => node.declaration ?? node
 const holdsFunction = ({ node }) => node.type === 'FunctionDeclaration'

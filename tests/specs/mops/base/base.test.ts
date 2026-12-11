@@ -146,6 +146,7 @@ test(
   async () => {
     const code = `export const entry = { one: 1, two: 0 }
 export const list = [0, 1]
+export const wrapped = [(0), (1)]
 export function combine(first: string, second: string) { return first + second }
 `
     const eslint = new ESLint({
@@ -160,6 +161,7 @@ export function combine(first: string, second: string) { return first + second }
 
     assert.ok(result.output?.includes('one: 1,\n  two: 0,\n}'))
     assert.ok(result.output?.includes('[\n  0,\n  1,\n]'))
+    assert.ok(result.output?.includes('[\n  (0),\n  (1),\n]'))
     assert.ok(result.output?.includes('combine(\n  first: string,\n  second: string,\n)'))
     assert.ok(!result.messages.some(message => message.ruleId === 'deslop/entries-on-lines'))
   },
