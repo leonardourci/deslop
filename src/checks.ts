@@ -1,81 +1,115 @@
-import { execute } from './process.ts';
-import { createWriteStream, readFileSync, writeFileSync } from 'node:fs';
-import { finished } from 'node:stream/promises';
-import { join } from 'node:path';
-import { lintInvocation } from './lint.ts';
-import { github, repository, waitForChecks } from './github.ts';
-import type { Check, Config, Selection } from './types.ts';
+import { execute } from './process.ts'
+import { createWriteStream, readFileSync, writeFileSync } from 'node:fs'
+import { finished } from 'node:stream/promises'
+import { join } from 'node:path'
+import { lintInvocation } from './lint.ts'
+import { github, repository, waitForChecks } from './github.ts'
+import type { Check, Config, Selection } from './types.ts'
+
+const CHECK_TIMEOUT_MS = 900000
+const MAX_FAILURES = 20
+const FAILURE_CONTEXT_BEFORE = 2
+const MAX_FAILURE_MESSAGE = 500
+const FAILURE_CONTEXT_LINES = 20
+const MAX_FAILURE_LINE = 1000
 
 export function failureDetails({
   name,
-  output
+  output,
 }: {
-  name: string;
-  output: string;
+  name: string
+  output: string
 }) {
-  const lines = output.split('\n');
-  const index = lines.findIndex((line) =>
-    /(?:FAIL|Error:|AssertionError|[×✖])|\b\d+:\d+\s+error\s/i.test(line),
-  );
-  const start = Math.max(0, index - 2);
+  const lines = output.split('\n')
+  const index = lines.findIndex(line =>
+    /(?:FAIL|Error:|AssertionError|[×✖])|\b\d+:\d+\s+error\s/i.test(line))
+  const start = Math.max(
+    0,
+    index - FAILURE_CONTEXT_BEFORE,
+  )
   const tests = [
     ...new Set(
-      lines.flatMap((line) => {
-        const match = line.match(/(?:not ok \d+ - |[✖×] |FAIL\s+)(.+)/);
-        return match ? [match[1].trim()] : [];
+      lines.flatMap(line => {
+        const match = line.match(/(?:not ok \d+ - |[✖×] |FAIL\s+)(.+)/)
+
+        return match ? [match[1].trim()] : []
       }),
     ),
-  ].slice(0, MAX_FAILURES);
-  return (tests.length ? tests : [name]).map((test) => ({
+  ].slice(
+    0,
+    MAX_FAILURES,
+  )
+
+  return (tests.length ? tests : [name]).map(test => ({
     test,
-    message: (lines[index] || `${name} failed`).slice(0, 500),
+    message: (lines[index] || `${name} failed`).slice(
+      0,
+      MAX_FAILURE_MESSAGE,
+    ),
     excerpt: lines
-      .slice(start, start + 20)
-      .map((line) => line.slice(0, 1000))
+      .slice(
+        start,
+        start + FAILURE_CONTEXT_LINES,
+      )
+      .map(line => line.slice(
+        0,
+        MAX_FAILURE_LINE,
+      ))
       .join('\n'),
-  }));
+  }))
 }
+
 async function commandCheck({
   args,
   input,
   cwd,
   name,
   command,
-  file
+  file,
 }: {
-  cwd: string;
-  name: string;
-  command: string;
-  file: string;
-  args?: string[];
-  input?: string;
+  cwd: string
+  name: string
+  command: string
+  file: string
+  args?: string[]
+  input?: string
 }) {
-  let ok = true;
-  const log = createWriteStream(file);
+  const shell = process.platform === 'win32' ? 'cmd.exe' : '/bin/sh'
+  let ok = true
+  const log = createWriteStream(file)
+
   try {
     await execute({
       cwd,
-      command: args
-        ? command
-        : process.platform === 'win32'
-          ? 'cmd.exe'
-          : '/bin/sh',
+      command: args ? command : shell,
       args:
         args ||
-        (process.platform === 'win32' ? ['/c', command] : ['-c', command]),
+        (process.platform === 'win32' ? [
+          '/c',
+          command,
+        ] : [
+          '-c',
+          command,
+        ]),
       input,
       timeoutMs: CHECK_TIMEOUT_MS,
       log,
-    });
+    })
   } catch (error) {
-    if (error.code === 'COMMAND_INTERRUPTED') throw error;
-    ok = false;
-    log.write(`\n${error.message}`);
+    rethrowInterruption({ error })
+
+    ok = false
+    log.write(`\n${error.message}`)
   } finally {
-    log.end();
-    await finished(log);
+    log.end()
+    await finished(log)
   }
-  const output = ok ? '' : readFileSync(file, 'utf8');
+
+  const output = ok ? '' : readFileSync(
+    file,
+    'utf8',
+  )
+
   return {
     name,
     ok,
@@ -83,11 +117,12 @@ async function commandCheck({
     failures: ok
       ? []
       : failureDetails({
-          name,
-          output,
-        }),
-  };
+        name,
+        output,
+      }),
+  }
 }
+
 export async function runChecks({
   cwd,
   dir,
@@ -101,94 +136,194 @@ export async function runChecks({
   localCommands,
   paths = [],
 }: {
-  cwd: string;
-  dir: string;
-  config: Config;
-  selection: Selection;
-  ci: boolean;
-  head: string;
-  attempt: number;
-  beforeCommand?: (options: { command: string }) => Promise<void>;
-  afterCommand?: (options: { command: string }) => Promise<void>;
-  localCommands?: string[];
-  paths?: Iterable<string>;
+  cwd: string
+  dir: string
+  config: Config
+  selection: Selection
+  ci: boolean
+  head: string
+  attempt: number
+  beforeCommand?: ({ command }: { command: string }) => Promise<void>
+  afterCommand?: ({ command }: { command: string }) => Promise<void>
+  localCommands?: string[]
+  paths?: Iterable<string>
 }) {
-  const checks: Check[] = [];
+  const checks: Check[] = []
+
   if (!ci) {
-    for (const [index, name] of (
-      localCommands || selection.commands
-    ).entries()) {
-      const command = config.commands[name];
-      await beforeCommand?.({ command });
-      const check = await commandCheck({
-        cwd,
-        name,
-        command,
-        file: join(dir, `checks-${attempt}-${index}.log`),
-      });
-      await afterCommand?.({ command });
-      checks.push(check);
-    }
-    const invocation = lintInvocation({
+    return await runLocalChecks({
       cwd,
+      dir,
       config,
-      selection: {
-        ...selection,
-        commands: localCommands || selection.commands,
-      },
-      paths
-    });
-    if (invocation) {
-      await beforeCommand?.({ command: 'eslint' });
-      checks.push(
-        await commandCheck({
-          cwd,
-          name: 'deslop lint',
-          ...invocation,
-          file: join(dir, `checks-${attempt}-lint.log`),
-        }),
-      );
-      await afterCommand?.({ command: 'eslint' });
-    }
-    return checks;
+      selection,
+      head,
+      attempt,
+      beforeCommand,
+      afterCommand,
+      localCommands,
+      paths,
+      ci,
+    })
   }
+
   const states = await waitForChecks({
     cwd,
     head,
     names: selection.checks,
-  });
-  for (const [index, state] of states.entries()) {
-    const file = join(dir, `checks-${attempt}-${index}.log`);
-    const ok = state.state === 'success';
-    let output = `${state.name}: ${state.state}\n`;
-    const run = state.url?.match(/\/actions\/runs\/(\d+)/)?.[1];
-    if (!ok && run) {
-      try {
-        output += await github({
-          cwd,
-          args: ['run', 'view', run, '--repo', await repository({ cwd }), '--log-failed'],
-        });
-      } catch (error) {
-        if (error.code === 'COMMAND_INTERRUPTED') throw error;
-        output += `Cannot read failed CI logs: ${error.message}`;
-      }
-    }
-    writeFileSync(file, output);
-    checks.push({
-      name: state.name,
-      ok,
-      fixable: ['failure', 'error', 'timed_out'].includes(state.state),
-      log: file,
-      failures: ok
-        ? []
-        : failureDetails({
-            name: state.name,
-            output,
-          }),
-    });
+  })
+
+  for (const [
+    index,
+    state,
+  ] of states.entries()) {
+    checks.push(await ciCheck({
+      cwd,
+      dir,
+      attempt,
+      index,
+      state,
+    }))
   }
-  return checks;
+
+  return checks
 }
 
-const CHECK_TIMEOUT_MS = 15 * 60 * 1000;
-const MAX_FAILURES = 20;
+function rethrowInterruption({ error }) {
+  if (error.code === 'COMMAND_INTERRUPTED') {
+    throw error
+  }
+}
+
+async function runLocalChecks({
+  cwd,
+  dir,
+  config,
+  selection,
+  attempt,
+  beforeCommand,
+  afterCommand,
+  localCommands,
+  paths,
+}: Parameters<typeof runChecks>[0]): Promise<Check[]> {
+  const checks: Check[] = []
+
+  for (const [
+    index,
+    name,
+  ] of (
+      localCommands || selection.commands
+    ).entries()) {
+    const command = config.commands[name]
+    await beforeCommand?.({ command })
+    const check = await commandCheck({
+      cwd,
+      name,
+      command,
+      file: join(
+        dir,
+        `checks-${attempt}-${index}.log`,
+      ),
+    })
+    await afterCommand?.({ command })
+    checks.push(check)
+  }
+
+  const invocation = lintInvocation({
+    cwd,
+    config,
+    selection: {
+      ...selection,
+      commands: localCommands || selection.commands,
+    },
+    paths,
+  })
+
+  if (invocation) {
+    await beforeCommand?.({ command: 'eslint' })
+    checks.push(
+      await commandCheck({
+        cwd,
+        name: 'deslop lint',
+        ...invocation,
+        file: join(
+          dir,
+          `checks-${attempt}-lint.log`,
+        ),
+      }),
+    )
+    await afterCommand?.({ command: 'eslint' })
+  }
+
+  return checks
+}
+
+async function failedCILog({
+  cwd,
+  run,
+}: {
+  cwd: string
+  run: string
+}) {
+  try {
+    return await github({
+      cwd,
+      args: [
+        'run',
+        'view',
+        run,
+        '--repo',
+        await repository({ cwd }),
+        '--log-failed',
+      ],
+    })
+  } catch (error) {
+    rethrowInterruption({ error })
+
+    return `Cannot read failed CI logs: ${error.message}`
+  }
+}
+
+async function ciCheck({
+  cwd,
+  dir,
+  attempt,
+  index,
+  state,
+}) {
+  const file = join(
+    dir,
+    `checks-${attempt}-${index}.log`,
+  )
+  const ok = state.state === 'success'
+  let output = `${state.name}: ${state.state}\n`
+  const run = state.url?.match(/\/actions\/runs\/(\d+)/)?.[1]
+
+  if (!ok && run) {
+    output += await failedCILog({
+      cwd,
+      run,
+    })
+  }
+
+  writeFileSync(
+    file,
+    output,
+  )
+
+  return {
+    name: state.name,
+    ok,
+    fixable: [
+      'failure',
+      'error',
+      'timed_out',
+    ].includes(state.state),
+    log: file,
+    failures: ok
+      ? []
+      : failureDetails({
+        name: state.name,
+        output,
+      }),
+  }
+}
