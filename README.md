@@ -141,7 +141,7 @@ Project facts belong in the optional `deslop.facts.json`. Only explicit generate
 }
 ```
 
-The public `createConfig({ root, config, facts })` factory from `deslop/eslint` accepts explicit settings/facts instead of reading those files. Malformed files, unsupported facts and invalid limits fail the lint command.
+The public `createConfig({ root, config, facts })` factory from `deslop/eslint/factory` accepts explicit settings/facts instead of reading those files. This entry does not evaluate the default config in the process working directory. The original named export on `deslop/eslint` remains available alongside its eager default config. Malformed files, unsupported facts and invalid limits fail the lint command.
 
 For machine-only skill changes, set `DESLOP_INSTRUCTIONS` to a JSON file outside the repo. Values are paths relative to that JSON file, or `false`; each entry overrides just that skill:
 
