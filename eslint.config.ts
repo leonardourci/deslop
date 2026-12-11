@@ -1,1 +1,3 @@
-export { default } from './eslint/default.config.ts';
+import { createConfig } from './mops/index.ts'
+
+export default createConfig({ root: import.meta.dirname })
