@@ -38,8 +38,9 @@ edit.
 
 ## Other layouts
 
-A monorepo or another language moves the folders in `deslop.config.json`. Each list replaces its
-default:
+The default mode is `"testLayout": "specs"`. Set `"testLayout": "colocated"` to permit tests beside feature code. Helpers under `tests/helpers/` must still contain no test definitions in either mode.
+
+A monorepo or another language can keep using the custom glob object. Each list replaces its default:
 
 ```json
 {
@@ -50,5 +51,6 @@ default:
 }
 ```
 
-The defaults are `["tests/specs/*/**"]` and `["tests/helpers/**"]`. Globs are matched against paths
-from the repository root.
+The defaults are `["tests/specs/*/**"]` and `["tests/helpers/**"]`. Globs are matched against paths from the repository root.
+
+Mop behavior specs live under `tests/specs/mops/<name>/`. Valid and invalid lint inputs use `.txt` fixtures so the repository's own lint/test discovery does not execute them. A spec runs those inputs through ESLint and asserts diagnostics, safe fixes or execution outcomes. It must prove the user-visible rule rather than compare configuration objects.

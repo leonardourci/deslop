@@ -14,7 +14,7 @@ Use the shipped [review-code](../../../skills/review-code/SKILL.md),
 [audit-tests](../../../skills/audit-tests/SKILL.md) for their concern checklists.
 
 Keep source and tests TypeScript that Node runs directly: erasable syntax only and `.ts` import
-paths. Follow the development checks in [the README](../../../README.md#developing-deslop), on the
+paths. Follow the [development checks in the reference](../../../docs/reference.md#developing-deslop) on the
 Node versions selected by CI.
 Validate the latest commit and keep the PR's description and evidence current after later changes.
 Hydra requests the CodeRabbit challenger review; do not request it automatically.

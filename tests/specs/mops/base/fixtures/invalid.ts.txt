@@ -1,0 +1,4 @@
+// explanation
+export const run = (input: any) => input!
+console.log(run(1))
+export * from './entry.js'

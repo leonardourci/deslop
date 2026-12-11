@@ -1,15 +1,38 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs'
 
-export function running(pid: number) {
+export function running({ pid }: { pid: number }) {
   try {
-    process.kill(pid, 0);
-    if (process.platform === 'linux') {
-      const state = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1][0];
-      if (state === 'Z') return false;
-    }
-    return true;
+    process.kill(
+      pid,
+      0,
+    )
+
+    return !zombie({ pid })
   } catch (error) {
-    if (['ESRCH', 'ENOENT'].includes(error.code)) return false;
-    throw error;
+    return processUnavailable({ error })
   }
+}
+
+function zombie({ pid }: { pid: number }) {
+  if (process.platform !== 'linux') {
+    return false
+  }
+
+  const state = readFileSync(
+    `/proc/${pid}/stat`,
+    'utf8',
+  ).split(') ')[1][0]
+
+  return state === 'Z'
+}
+
+function processUnavailable({ error }: { error: NodeJS.ErrnoException }): false {
+  if ([
+    'ESRCH',
+    'ENOENT',
+  ].includes(error.code)) {
+    return false
+  }
+
+  throw error
 }

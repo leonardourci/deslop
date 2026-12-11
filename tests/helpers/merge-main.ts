@@ -1,13 +1,47 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import type { createScratchRepo } from './create-scratch-repo.ts'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-export function mergeMain(f, {
-  file,
-  content
+export function mergeMain({
+  f,
+  options,
+}: {
+  f: ReturnType<typeof createScratchRepo>
+  options: {
+    file: string
+    content: string
+  }
 }) {
-  f.git('switch', 'main');
-  writeFileSync(join(f.root, file), content);
-  f.commit();
-  f.git('switch', 'change');
-  f.git('merge', 'main', '--no-edit');
+  const {
+    file,
+    content,
+  } = options
+
+  f.git({
+    args: [
+      'switch',
+      'main',
+    ],
+  })
+  writeFileSync(
+    join(
+      f.root,
+      file,
+    ),
+    content,
+  )
+  f.commit()
+  f.git({
+    args: [
+      'switch',
+      'change',
+    ],
+  })
+  f.git({
+    args: [
+      'merge',
+      'main',
+      '--no-edit',
+    ],
+  })
 }

@@ -1,0 +1,4 @@
+import { createJiti } from 'jiti'
+
+const { createConfig } = await createJiti(import.meta.url).import('../mops/index.ts')
+export { createConfig }

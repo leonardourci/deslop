@@ -1,0 +1,3 @@
+export const names = ['one'].map(value => value.toUpperCase())
+// KEEP: The public API uses named arguments.
+export const run = ({ value }: { value: string }) => value

@@ -4,8 +4,8 @@ export const FIX_OR_ASK = `Fix or ask, for every finding:
 Question [blocker|later] <file>:<lines>: <the question in one sentence>
   Options: A) <keep as is> B) <the alternative>
   Recommendation: <the letter and why>
-Tag a question blocker when merging the code as it is would be wrong, otherwise later. Ask as many questions as the findings need, and no others. Deslop reverts edits to files the review does not cover and turns them into questions.`;
+Tag a question blocker when merging the code as it is would be wrong, otherwise later. Ask as many questions as the findings need, and no others. Deslop reverts edits to files the review does not cover and turns them into questions.`
 
 export function editorContract({ findingsFile }: { findingsFile: string }) {
-  return `Review and edit files only. Never run checks, commit, stage, push, merge, change branches, edit git state or delegate. Deslop owns all commands, git operations and markers.\n${FIX_OR_ASK}\nAdd every Fixed line and Question to the end of ${findingsFile}, keeping what it already holds; you may edit that file even though it is outside the project.`;
+  return `Review and edit files only. Never run checks, commit, stage, push, merge, change branches, edit git state or delegate. Deslop owns all commands, git operations and markers.\n${FIX_OR_ASK}\nAdd every Fixed line and Question to the end of ${findingsFile}, keeping what it already holds; you may edit that file even though it is outside the project.`
 }

@@ -1,82 +1,132 @@
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve, relative, sep } from 'node:path';
-import { git, DeslopError } from './process.ts';
-import type { Config, Scope } from './types.ts';
+import { existsSync, lstatSync, readdirSync } from 'node:fs'
+import { dirname, join, resolve, relative, sep } from 'node:path'
+import { git, DeslopError } from './process.ts'
+import type { Config, Scope } from './types.ts'
 
-const INSTRUCTION_ROOTS = ['.agents', '.claude', '.codex', 'skills'];
-const split = (value: string) => value.split('\0').filter(Boolean);
-// Null unless the path is a regular file inside cwd, not reached through a symlinked directory.
+const INSTRUCTION_ROOTS = [
+  '.agents',
+  '.claude',
+  '.codex',
+  'skills',
+]
+const split = ({ value }: { value: string }) => value.split('\0').filter(Boolean)
+
 export function regularFile({
   cwd,
-  path
+  path,
 }: {
-  cwd: string;
-  path: string;
+  cwd: string
+  path: string
 }) {
-  const absolute = resolve(cwd, path);
-  if (!absolute.startsWith(cwd + sep) || !existsSync(absolute)) return null;
-  if (!lstatSync(absolute).isFile()) return null;
-  for (let parent = dirname(absolute); parent !== cwd; parent = dirname(parent))
-    if (lstatSync(parent).isSymbolicLink()) return null;
-  return absolute;
+  const absolute = resolve(
+    cwd,
+    path,
+  )
+
+  if (!absolute.startsWith(cwd + sep) || !existsSync(absolute)) {
+    return null
+  }
+
+  if (!lstatSync(absolute).isFile()) {
+    return null
+  }
+
+  let parent = dirname(absolute)
+
+  while (parent !== cwd && !lstatSync(parent).isSymbolicLink()) {
+    parent = dirname(parent)
+  }
+
+  if (parent !== cwd) {
+    return null
+  }
+
+  return absolute
 }
+
 export function instructionPath({
   path,
-  configured = []
+  configured = [],
 }: {
-  path: string;
-  configured?: string[];
+  path: string
+  configured?: string[]
 }) {
   return (
     INSTRUCTION_ROOTS.includes(path.split('/')[0]) ||
     /(^|\/)(AGENTS|CLAUDE)\.md$/.test(path) ||
     configured.includes(path)
-  );
+  )
 }
+
 function projectPath({
   cwd,
-  path
+  path,
 }: {
-  cwd: string;
-  path: string;
+  cwd: string
+  path: string
 }) {
-  const absolute = resolve(cwd, path);
+  const absolute = resolve(
+    cwd,
+    path,
+  )
+
   if (
     !absolute.startsWith(cwd + sep) ||
-    relative(cwd, absolute)
+    relative(
+      cwd,
+      absolute,
+    )
       .split(sep)
-      .some((part) => part.toLowerCase() === '.git')
-  )
+      .some(part => part.toLowerCase() === '.git')
+  ) {
     throw new DeslopError(
       'EDITOR_SCOPE',
       'Git metadata and paths outside the project are not editable',
-    );
+    )
+  }
+
   return regularFile({
     cwd,
     path,
-  });
+  })
 }
+
 export async function reviewScope({
   cwd,
   base,
   paths,
-  config
+  config,
 }: {
-  cwd: string;
-  base: string;
-  paths?: string[];
-  config: Config;
+  cwd: string
+  base: string
+  paths?: string[]
+  config: Config
 }) {
-  const [diff, tracked, ignored, untracked] = await Promise.all([
+  const [
+    diff,
+    tracked,
+    ignored,
+    untracked,
+  ] = await Promise.all([
     paths
       ? paths.join('\0')
       : git({
-          cwd,
-          args: ['diff', '--name-only', '--no-renames', '-z', base, 'HEAD'],
-        }),
+        cwd,
+        args: [
+          'diff',
+          '--name-only',
+          '--no-renames',
+          '-z',
+          base,
+          'HEAD',
+        ],
+      }),
     git({
       cwd,
-      args: ['ls-files', '-z'],
+      args: [
+        'ls-files',
+        '-z',
+      ],
     }),
     git({
       cwd,
@@ -91,15 +141,28 @@ export async function reviewScope({
     }),
     git({
       cwd,
-      args: ['ls-files', '--others', '--exclude-standard', '--directory', '-z'],
+      args: [
+        'ls-files',
+        '--others',
+        '--exclude-standard',
+        '--directory',
+        '-z',
+      ],
     }),
-  ]);
+  ])
   const configured = Object.values(config.instructions || {})
-    .filter((file) => typeof file === 'string')
-    .map((path) => relative(cwd, resolve(cwd, path)).split(sep).join('/'));
-  const trackedFiles = new Set(split(tracked));
-  const instructionFiles = split(diff).filter(
-    (path) =>
+    .filter(file => typeof file === 'string')
+    .map(path => relative(
+      cwd,
+      resolve(
+        cwd,
+        path,
+      ),
+    ).split(sep)
+      .join('/'))
+  const trackedFiles = new Set(split({ value: tracked }))
+  const instructionFiles = split({ value: diff }).filter(
+    path =>
       trackedFiles.has(path) &&
       instructionPath({
         path,
@@ -110,150 +173,256 @@ export async function reviewScope({
         cwd,
         path,
       }),
-  );
-  if (instructionFiles.some((path) => /[*?[\]\r\n]/.test(path)))
+  )
+
+  if (instructionFiles.some(path => /[*?[\]\r\n]/.test(path))) {
     throw new DeslopError(
       'EDITOR_SCOPE',
       'Instruction filenames with glob characters cannot receive a literal write grant',
-    );
-  const excluded = [...new Set([...split(ignored), ...split(untracked)])];
-  const protectedInstructions = split(tracked).filter(
-    (path) =>
+    )
+  }
+
+  const excluded = [...new Set([
+    ...split({ value: ignored }),
+    ...split({ value: untracked }),
+  ])]
+  const protectedInstructions = split({ value: tracked }).filter(
+    path =>
       instructionPath({
         path,
         configured,
       }) && !instructionFiles.includes(path),
-  );
-  const normalDirectories = readdirSync(cwd, { withFileTypes: true })
+  )
+  const normalDirectories = readdirSync(
+    cwd,
+    { withFileTypes: true },
+  )
     .filter(
-      (entry) =>
+      entry =>
         entry.isDirectory() &&
         !INSTRUCTION_ROOTS.includes(entry.name) &&
         entry.name !== '.git' &&
-        !excluded.some((path) => path.replace(/\/$/, '') === entry.name),
+        !excluded.some(path => path.replace(
+          /\/$/,
+          '',
+        ) === entry.name),
     )
-    .map((entry) => entry.name);
+    .map(entry => entry.name)
   const sourceDirectories = [
-    ...new Set([...normalDirectories, 'src', 'test', 'tests', '__tests__']),
-  ];
+    ...new Set([
+      ...normalDirectories,
+      'src',
+      'test',
+      'tests',
+      '__tests__',
+    ]),
+  ]
+
   return {
     instructionFiles,
     protectedInstructions,
     excluded,
     normalDirectories: sourceDirectories,
     configured,
-  };
+  }
 }
+
 export function codexFilesystem({
   cwd,
   common,
   scope,
   findingsFile,
-  tryDir
+  tryDir,
 }: {
-  cwd: string;
-  common: string;
-  scope: Scope;
-  findingsFile: string;
-  tryDir?: string;
+  cwd: string
+  common: string
+  scope: Scope
+  findingsFile: string
+  tryDir?: string
 }) {
-  const temporary = tryDir ? 'write' : 'read';
+  const temporary = tryDir ? 'write' : 'read'
   const rules: Record<string, string> = {
     ':tmpdir': temporary,
     ':slash_tmp': temporary,
-    [join(cwd, '.git')]: 'read',
+    [join(
+      cwd,
+      '.git',
+    )]: 'read',
     [common]: 'read',
-  };
-  for (const root of INSTRUCTION_ROOTS) rules[join(cwd, root)] = 'read';
-  for (const file of ['AGENTS.md', 'CLAUDE.md', ...scope.protectedInstructions])
-    rules[resolve(cwd, file)] = 'read';
-  for (const path of scope.instructionFiles)
-    rules[resolve(cwd, path)] = 'write';
-  const hidden = tryDir ? ['.deslop'] : scope.excluded;
-  for (const path of hidden) rules[resolve(cwd, path)] = 'deny';
-  rules[findingsFile] = 'write';
-  if (tryDir) rules[tryDir] = 'write';
-  return rules;
+  }
+
+  for (const root of INSTRUCTION_ROOTS) {
+    rules[join(
+      cwd,
+      root,
+    )] = 'read'
+  }
+
+  for (const file of [
+    'AGENTS.md',
+    'CLAUDE.md',
+    ...scope.protectedInstructions,
+  ]) {
+    rules[resolve(
+      cwd,
+      file,
+    )] = 'read'
+  }
+
+  for (const path of scope.instructionFiles) {
+    rules[resolve(
+      cwd,
+      path,
+    )] = 'write'
+  }
+
+  const hidden = tryDir ? ['.deslop'] : scope.excluded
+
+  for (const path of hidden) {
+    rules[resolve(
+      cwd,
+      path,
+    )] = 'deny'
+  }
+
+  rules[findingsFile] = 'write'
+
+  if (tryDir) {
+    rules[tryDir] = 'write'
+  }
+
+  return rules
 }
+
 export function claudeEdits({
   cwd,
   common,
   scope,
   findingsFile,
-  tryDir
+  tryDir,
 }: {
-  cwd: string;
-  common: string;
-  scope: Scope;
-  findingsFile: string;
-  tryDir?: string;
+  cwd: string
+  common: string
+  scope: Scope
+  findingsFile: string
+  tryDir?: string
 }) {
-  const absolute = (path: string) => '/' + resolve(cwd, path);
-  const literalPath = (path: string) => absolute(path).replace(/[\\*?[\]]/g, '\\$&');
+  const absolute = ({ path }: { path: string }) => '/' + resolve(
+    cwd,
+    path,
+  )
+  const literalPath = ({ path }: { path: string }) => absolute({ path }).replace(
+    /[\\*?[\]]/g,
+    '\\$&',
+  )
   const allow = [
-    `Edit(${absolute('*')})`,
-    ...scope.normalDirectories.map((path) => `Edit(${absolute(path)}/**)`),
-    ...scope.instructionFiles.map((path) => `Edit(${absolute(path)})`),
-    `Edit(${literalPath(findingsFile)})`,
-    ...(tryDir ? [`Edit(${literalPath(tryDir)}/**)`] : []),
-  ];
-  allow.push(...allow.map((rule) => rule.replace(/^Edit\(/, 'Write(')));
+    `Edit(${absolute({ path: '*' })})`,
+    ...scope.normalDirectories.map(path => `Edit(${absolute({ path })}/**)`),
+    ...scope.instructionFiles.map(path => `Edit(${absolute({ path })})`),
+    `Edit(${literalPath({ path: findingsFile })})`,
+    ...(tryDir ? [`Edit(${literalPath({ path: tryDir })}/**)`] : []),
+  ]
+  allow.push(...allow.map(rule => rule.replace(
+    /^Edit\(/,
+    'Write(',
+  )))
   const denied = new Set([
     '.git',
     common,
     ...scope.excluded,
     ...scope.protectedInstructions,
-    ...['AGENTS.md', 'CLAUDE.md'].filter(
-      (path) => !scope.instructionFiles.includes(path),
+    ...[
+      'AGENTS.md',
+      'CLAUDE.md',
+    ].filter(
+      path => !scope.instructionFiles.includes(path),
     ),
-  ]);
-  const deny = [...(tryDir ? ['Bash(git:*)', 'Bash(gh:*)'] : ['Bash']), 'Agent'];
-  for (const path of denied)
+  ])
+  const deny = [
+    ...(tryDir ? [
+      'Bash(git:*)',
+      'Bash(gh:*)',
+    ] : ['Bash']),
+    'Agent',
+  ]
+
+  for (const path of denied) {
     deny.push(
-      `Edit(${literalPath(path)})`,
-      `Edit(${literalPath(path).replace(/\/$/, '')}/**)`,
-      `Write(${literalPath(path)})`,
-      `Write(${literalPath(path).replace(/\/$/, '')}/**)`,
-    );
+      `Edit(${literalPath({ path })})`,
+      `Edit(${literalPath({ path }).replace(
+        /\/$/,
+        '',
+      )}/**)`,
+      `Write(${literalPath({ path })})`,
+      `Write(${literalPath({ path }).replace(
+        /\/$/,
+        '',
+      )}/**)`,
+    )
+  }
+
   for (const path of scope.excluded) {
-    const literal = literalPath(path);
+    const literal = literalPath({ path })
     deny.push(
       `Read(${literal})`,
-      `Read(${literal.replace(/\/$/, '')}/**)`,
-    );
+      `Read(${literal.replace(
+        /\/$/,
+        '',
+      )}/**)`,
+    )
   }
+
   return {
     allow,
     deny,
-  };
+  }
 }
+
 export async function assertInstructionScope({
   cwd,
-  scope
+  scope,
 }: {
-  cwd: string;
-  scope: Scope;
+  cwd: string
+  scope: Scope
 }) {
-  const [diff, untracked] = await Promise.all([
+  const [
+    diff,
+    untracked,
+  ] = await Promise.all([
     git({
       cwd,
-      args: ['diff', '--name-only', '-z', 'HEAD'],
+      args: [
+        'diff',
+        '--name-only',
+        '-z',
+        'HEAD',
+      ],
     }),
     git({
       cwd,
-      args: ['ls-files', '--others', '--exclude-standard', '-z'],
+      args: [
+        'ls-files',
+        '--others',
+        '--exclude-standard',
+        '-z',
+      ],
     }),
-  ]);
-  const outside = [...split(diff), ...split(untracked)].find(
-    (path) =>
+  ])
+  const outside = [
+    ...split({ value: diff }),
+    ...split({ value: untracked }),
+  ].find(
+    path =>
       instructionPath({
         path,
         configured: scope.configured,
       }) && !scope.instructionFiles.includes(path),
-  );
-  if (outside)
+  )
+
+  if (outside) {
     throw new DeslopError(
       'EDITOR_SCOPE',
       `Instruction file is outside the reviewed diff: ${outside}`,
-    );
+    )
+  }
 }

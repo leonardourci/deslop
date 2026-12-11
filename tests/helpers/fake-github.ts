@@ -33,4 +33,4 @@ if (args[0] === 'pr') {
   console.error('unexpected gh args');
   process.exit(2);
 }
-`;
+`

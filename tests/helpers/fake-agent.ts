@@ -46,4 +46,4 @@ process.stdin.on('end', () => {
   }
   else if (args.includes('--output-format')) console.log(JSON.stringify({ result: '', session_id: 'session-fixture', ...action.envelope }));
   else console.log(JSON.stringify({ sessionId: 'session-fixture' }));
-});`;
+});`
