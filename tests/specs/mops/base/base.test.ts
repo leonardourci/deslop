@@ -426,7 +426,8 @@ test(
   async () => {
     const { ESLint: Linter } = await import('eslint')
     const { createConfig: createMopConfig } = await import('../../../../mops/index.ts')
-    const { default: strictAssert } = await import('node:assert/strict')
+    const assertModule = await import('node:assert/strict')
+    const strictAssert: typeof assertModule.default = assertModule.default
     const lint = new Linter({
       overrideConfigFile: true,
       overrideConfig: createMopConfig({ root: process.cwd() }),
