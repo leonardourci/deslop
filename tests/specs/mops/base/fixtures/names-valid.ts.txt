@@ -1,0 +1,10 @@
+import { café as cafe } from 'foreign'
+export type Generic<Value> = { propriété: Value }
+export class Cafe {
+  propriété = cafe
+}
+export const { propriété: value } = cafe
+export const field = cafe.propriété
+export const fields = { propriété: value }
+/** @type {number} */
+export const annotated = 1

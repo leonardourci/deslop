@@ -1,0 +1,13 @@
+import { foreign as importé } from 'foreign'
+export class café {}
+export type résumé = string
+export interface façade { value: string }
+export type Generic<élan> = élan
+export const naïve = 1
+export const { propriété } = importé
+export const [élément] = [1]
+export function créé({ entrée }: { entrée: string }) {
+  return entrée
+}
+export namespace espaceé {}
+export enum État { Ready }
