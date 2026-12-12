@@ -105,6 +105,7 @@ for (const custom of [
 }
 
 test('time spent queued does not consume the local command timeout', t => {
+  const queueOutput = '😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀'
   const f = createScratchRepo({ t })
   const wrapper = join(
     f.home,
@@ -149,8 +150,7 @@ const watcher = fs.watch(process.env.HOME, () => {
   const result = spawnSync(command, args, {stdio: 'inherit'})
   process.exitCode = result.status ?? 1
 })
-process.stdout.write(process.argv.slice(2).join(' ') + '\\n')
-process.stdout.write('queued\\n')
+process.stdout.write(process.argv.slice(2).join(' ') + '\\nqueued\\n' + ${JSON.stringify(queueOutput)} + '\\n')
 `, { mode: 0o755 })
   passed({
     result: f.call({
@@ -173,6 +173,7 @@ process.stdout.write('queued\\n')
     log,
     /^queued$/m,
   )
+  assert.ok(log.split('\n').includes(queueOutput))
   assert.doesNotMatch(
     log,
     /DESLOP_CHECK_STARTED_/,

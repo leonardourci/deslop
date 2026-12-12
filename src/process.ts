@@ -173,7 +173,7 @@ export async function execute({
       }
     }
 
-    const readyOutput = ({ chunk }: { chunk: string }) => {
+    const stripAdmissionMarker = ({ chunk }: { chunk: string }) => {
       if (!timeoutStart || timer) {
         return chunk
       }
@@ -182,10 +182,16 @@ export async function execute({
       const index = pending.indexOf(timeoutStart)
 
       if (index < 0) {
-        const end = Math.max(
-          0,
-          pending.length - timeoutStart.length + 1,
+        let prefixLength = Math.min(
+          pending.length,
+          timeoutStart.length - 1,
         )
+
+        while (prefixLength > 0 && !pending.endsWith(timeoutStart.slice(0, prefixLength))) {
+          prefixLength -= 1
+        }
+
+        const end = pending.length - prefixLength
         const output = pending.slice(
           0,
           end,
@@ -210,7 +216,7 @@ export async function execute({
 
     child.stdout.on(
       'data',
-      chunk => writeOutput({ chunk: readyOutput({ chunk }) }),
+      chunk => writeOutput({ chunk: stripAdmissionMarker({ chunk }) }),
     )
     child.stderr.on(
       'data',
