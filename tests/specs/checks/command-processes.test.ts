@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
+import { writeCheckWrapper } from '../../helpers/write-check-wrapper.ts'
 import { running } from '../../helpers/is-process-running.ts'
 
 const COMMAND_LIMIT_MINUTES = 15
@@ -32,69 +33,113 @@ function checkScript({
   return f
 }
 
-test(
-  'a command that hangs is ended with its children and fails as a timeout',
-  t => {
-    const f = checkScript({
-      t: t,
-      script: `require('node:child_process').spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(process.argv[1],String(process.pid));setInterval(()=>{},1000)",process.env.HOME+'/child'],{stdio:'inherit'});
+for (const wrapped of [
+  false,
+  true,
+]) {
+  test(
+    `a ${wrapped ? 'wrapped' : 'direct'} command that hangs is ended with its children and fails as a timeout`,
+    t => {
+      const f = checkScript({
+        t: t,
+        script: `require('node:child_process').spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(process.argv[1],String(process.pid));setInterval(()=>{},1000)",process.env.HOME+'/child'],{stdio:'inherit'});
 process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`,
-    })
-    const commandLimitMs = COMMAND_LIMIT_MINUTES * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND
-    const preload = join(
-      f.home,
-      'short-command-limit.cjs',
-    )
-    writeFileSync(
-      preload,
-      `const original=setTimeout;global.setTimeout=(fn,ms,...args)=>original(fn,ms===${commandLimitMs}?3000:ms,...args);`,
-    )
-    f.env.NODE_OPTIONS = `--require=${preload}`
-    const result = f.call({
-      args: [
-        'run',
-        '--reviewer',
-        'fixture',
-      ],
-    })
-    assert.equal(
-      result.status,
-      1,
-      result.stdout + result.stderr,
-    )
-    assert.match(
-      readFileSync(
-        f.runs()[0].checks[0].log,
-        'utf8',
-      ),
-      /timed out/,
-    )
-    const pid = Number(readFileSync(
-      join(
-        f.home,
-        'child',
-      ),
-      'utf8',
-    ))
-    t.after(() => {
-      if (running({ pid: pid })) {
-        process.kill(
-          pid,
-          'SIGKILL',
-        )
+      })
+
+      if (wrapped) {
+        writeCheckWrapper({
+          path: join(
+            f.home,
+            '.othrys',
+            'runtime',
+            'heavy-run',
+          ),
+        })
       }
-    })
-    assert.equal(
-      running({ pid: pid }),
-      false,
-      `child ${pid} survived the timeout`,
-    )
-    assert.equal(
-      f.call({ args: ['status'] }).status,
-      1,
-    )
-  },
-)
+
+      const commandLimitMs = COMMAND_LIMIT_MINUTES * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND
+      const preload = join(
+        f.home,
+        'command-deadline.cjs',
+      )
+      writeFileSync(
+        preload,
+        `const fs = require('node:fs')
+const original = setTimeout
+const clear = clearTimeout
+const watchers = new Map()
+let expired = false
+global.clearTimeout = timer => {
+  watchers.get(timer)?.close()
+  watchers.delete(timer)
+  clear(timer)
+}
+global.setTimeout = (callback, ms, ...args) => {
+  const timer = original(callback, ms, ...args)
+  if (ms !== ${commandLimitMs} || expired) return timer
+  const child = process.env.HOME + '/child'
+  const watcher = fs.watch(process.env.HOME, expire)
+  watcher.unref()
+  watchers.set(timer, watcher)
+  expire()
+  return timer
+
+  function expire() {
+    if (expired || !watchers.has(timer) || !fs.existsSync(child) || !fs.readFileSync(child, 'utf8')) return
+    expired = true
+    clearTimeout(timer)
+    setImmediate(callback, ...args)
+  }
+}
+`,
+      )
+      f.env.NODE_OPTIONS = `--require=${preload}`
+      const result = f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      })
+      assert.equal(
+        result.status,
+        1,
+        result.stdout + result.stderr,
+      )
+      assert.match(
+        readFileSync(
+          f.runs()[0].checks[0].log,
+          'utf8',
+        ),
+        /timed out/,
+      )
+      const pid = Number(readFileSync(
+        join(
+          f.home,
+          'child',
+        ),
+        'utf8',
+      ))
+      t.after(() => {
+        if (running({ pid: pid })) {
+          process.kill(
+            pid,
+            'SIGKILL',
+          )
+        }
+      })
+      assert.equal(
+        running({ pid: pid }),
+        false,
+        `child ${pid} survived the timeout`,
+      )
+      assert.equal(
+        f.call({ args: ['status'] }).status,
+        1,
+      )
+    },
+  )
+}
 
 test(
   'a multibyte character split across output chunks is reported intact',

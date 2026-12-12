@@ -35,6 +35,7 @@ export async function execute({
   log,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   timeoutCode = 'COMMAND_TIMEOUT',
+  timeoutStart,
   finishOnStop = false,
 }: {
   command: string
@@ -45,6 +46,7 @@ export async function execute({
   log?: Writable
   timeoutMs?: number
   timeoutCode?: string
+  timeoutStart?: string
   finishOnStop?: boolean
 }): Promise<string> {
   return await new Promise((
@@ -114,10 +116,23 @@ export async function execute({
       })
     }
 
-    const timer = setTimeout(
-      () => terminate({ reason: 'timeout' }),
-      timeoutMs,
-    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const startTimer = () => {
+      if (stoppedBy) {
+        return
+      }
+
+      timer = setTimeout(
+        () => terminate({ reason: 'timeout' }),
+        timeoutMs,
+      )
+    }
+
+    if (!timeoutStart) {
+      startTimer()
+    }
+
     const handlers = finishOnStop || cleaningUp ? [] : STOP_SIGNALS.map(signal => ({
       signal,
       handler: () => terminate({ reason: signal }),
@@ -147,16 +162,67 @@ export async function execute({
 
     let stdout = ''
     let stderr = ''
+    let pending = ''
+    let admissionMarker = timeoutStart
+
+    const writeOutput = ({ chunk }: { chunk: string }) => {
+      if (!chunk) {
+        return
+      }
+
+      if (log) {
+        log.write(chunk)
+        stdout = (stdout + chunk).slice(-OUTPUT_TAIL_LENGTH)
+      } else {
+        stdout += chunk
+      }
+    }
+
+    const stripAdmissionMarker = ({ chunk }: { chunk: string }) => {
+      if (!admissionMarker) {
+        return chunk
+      }
+
+      pending += chunk
+      const index = pending.indexOf(admissionMarker)
+
+      if (index >= 0) {
+        const output = pending.slice(
+          0,
+          index,
+        ) + pending.slice(index + admissionMarker.length)
+        pending = ''
+        admissionMarker = undefined
+        startTimer()
+
+        return output
+      }
+
+      let prefixLength = Math.min(
+        pending.length,
+        admissionMarker.length - 1,
+      )
+
+      while (prefixLength > 0 && !pending.endsWith(admissionMarker.slice(
+        0,
+        prefixLength,
+      ))) {
+        prefixLength -= 1
+      }
+
+      const end = pending.length - prefixLength
+      const output = pending.slice(
+        0,
+        end,
+      )
+      pending = pending.slice(end)
+
+      return output
+    }
+
     child.stdout.on(
       'data',
-      chunk => {
-        if (log) {
-          log.write(chunk)
-          stdout = (stdout + chunk).slice(-OUTPUT_TAIL_LENGTH)
-        } else {
-          stdout += chunk
-        }
-      },
+      chunk => writeOutput({ chunk: stripAdmissionMarker({ chunk }) }),
     )
     child.stderr.on(
       'data',
@@ -211,12 +277,22 @@ export async function execute({
         clearTimeout(timer)
         await terminated
         cleanup()
+        writeOutput({ chunk: pending })
 
         if (status !== 0 || stoppedBy) {
           fail({
             status,
             signal,
           })
+
+          return
+        }
+
+        if (admissionMarker) {
+          reject(new DeslopError(
+            'COMMAND',
+            `${command} exited without starting the check`,
+          ))
 
           return
         }
