@@ -283,6 +283,7 @@ setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
         running({ pid: check }),
         false,
       )
+
       if (mode === 'queued') {
         assert.equal(
           existsSync(`${gate}.child`),
@@ -299,6 +300,7 @@ setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
           false,
         )
       }
+
       assert.equal(
         run().error.code,
         'STOPPED',
