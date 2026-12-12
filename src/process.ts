@@ -161,6 +161,10 @@ export async function execute({
     let pending = ''
 
     const writeOutput = ({ chunk }: { chunk: string }) => {
+      if (!chunk) {
+        return
+      }
+
       if (log) {
         log.write(chunk)
         stdout = (stdout + chunk).slice(-OUTPUT_TAIL_LENGTH)
