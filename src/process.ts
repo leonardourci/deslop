@@ -119,6 +119,10 @@ export async function execute({
     let timer: ReturnType<typeof setTimeout> | undefined
 
     const startTimer = () => {
+      if (stoppedBy) {
+        return
+      }
+
       timer = setTimeout(
         () => terminate({ reason: 'timeout' }),
         timeoutMs,
@@ -181,35 +185,35 @@ export async function execute({
       pending += chunk
       const index = pending.indexOf(timeoutStart)
 
-      if (index < 0) {
-        let prefixLength = Math.min(
-          pending.length,
-          timeoutStart.length - 1,
-        )
-
-        while (prefixLength > 0 && !pending.endsWith(timeoutStart.slice(0, prefixLength))) {
-          prefixLength -= 1
-        }
-
-        const end = pending.length - prefixLength
+      if (index >= 0) {
         const output = pending.slice(
           0,
-          end,
-        )
-        pending = pending.slice(end)
+          index,
+        ) + pending.slice(index + timeoutStart.length)
+        pending = ''
+        startTimer()
 
         return output
       }
 
+      let prefixLength = Math.min(
+        pending.length,
+        timeoutStart.length - 1,
+      )
+
+      while (prefixLength > 0 && !pending.endsWith(timeoutStart.slice(
+        0,
+        prefixLength,
+      ))) {
+        prefixLength -= 1
+      }
+
+      const end = pending.length - prefixLength
       const output = pending.slice(
         0,
-        index,
-      ) + pending.slice(index + timeoutStart.length)
-      pending = ''
-
-      if (!stoppedBy) {
-        startTimer()
-      }
+        end,
+      )
+      pending = pending.slice(end)
 
       return output
     }
