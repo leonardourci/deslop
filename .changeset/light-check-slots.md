@@ -2,4 +2,4 @@
 "deslop": patch
 ---
 
-Run local checks through an installed heavy-run or DESLOP_CHECK_WRAPPER, excluding queue time from their timeout and leaving slots free during CI and review waits.
+Run local checks through `DESLOP_CHECK_WRAPPER` or the installed `heavy-run`. The check timeout starts after admission, and CI and reviewer waits leave slots free.

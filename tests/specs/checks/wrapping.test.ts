@@ -165,6 +165,18 @@ process.stdout.write('queued\\n')
     f.runs()[0].checks[0].ok,
     true,
   )
+  const log = readFileSync(
+    f.runs()[0].checks[0].log,
+    'utf8',
+  )
+  assert.match(
+    log,
+    /^queued$/m,
+  )
+  assert.doesNotMatch(
+    log,
+    /DESLOP_CHECK_STARTED_/,
+  )
 })
 
 for (const outcome of [

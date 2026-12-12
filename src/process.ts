@@ -196,7 +196,10 @@ export async function execute({
         index,
       ) + pending.slice(index + timeoutStart.length)
       pending = ''
-      startTimer()
+
+      if (!stoppedBy) {
+        startTimer()
+      }
 
       return output
     }

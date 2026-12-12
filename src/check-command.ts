@@ -6,7 +6,13 @@ const [
   ...args
 ] = process.argv
 
-process.stdout.write(process.env.DESLOP_CHECK_START)
+const admissionMarker = process.env.DESLOP_CHECK_START
+
+if (!admissionMarker) {
+  throw new Error('Missing check admission marker')
+}
+
+process.stdout.write(admissionMarker)
 delete process.env.DESLOP_CHECK_START
 const child = spawn(
   command,
