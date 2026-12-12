@@ -66,18 +66,28 @@ process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`,
         preload,
         `const fs = require('node:fs')
 const original = setTimeout
+const clear = clearTimeout
+const watchers = new Map()
+let expired = false
+global.clearTimeout = timer => {
+  watchers.get(timer)?.close()
+  watchers.delete(timer)
+  clear(timer)
+}
 global.setTimeout = (callback, ms, ...args) => {
   const timer = original(callback, ms, ...args)
-  if (ms !== ${commandLimitMs}) return timer
+  if (ms !== ${commandLimitMs} || expired) return timer
   const child = process.env.HOME + '/child'
   const watcher = fs.watch(process.env.HOME, expire)
   watcher.unref()
+  watchers.set(timer, watcher)
   expire()
   return timer
 
   function expire() {
-    if (!fs.existsSync(child) || !fs.readFileSync(child, 'utf8')) return
-    watcher.close()
+    if (expired || !watchers.has(timer) || !fs.existsSync(child) || !fs.readFileSync(child, 'utf8')) return
+    expired = true
+    clearTimeout(timer)
     setImmediate(callback, ...args)
   }
 }
