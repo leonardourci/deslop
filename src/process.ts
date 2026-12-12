@@ -163,6 +163,7 @@ export async function execute({
     let stdout = ''
     let stderr = ''
     let pending = ''
+    let admissionMarker = timeoutStart
 
     const writeOutput = ({ chunk }: { chunk: string }) => {
       if (!chunk) {
@@ -178,19 +179,20 @@ export async function execute({
     }
 
     const stripAdmissionMarker = ({ chunk }: { chunk: string }) => {
-      if (!timeoutStart || timer) {
+      if (!admissionMarker) {
         return chunk
       }
 
       pending += chunk
-      const index = pending.indexOf(timeoutStart)
+      const index = pending.indexOf(admissionMarker)
 
       if (index >= 0) {
         const output = pending.slice(
           0,
           index,
-        ) + pending.slice(index + timeoutStart.length)
+        ) + pending.slice(index + admissionMarker.length)
         pending = ''
+        admissionMarker = undefined
         startTimer()
 
         return output
@@ -198,10 +200,10 @@ export async function execute({
 
       let prefixLength = Math.min(
         pending.length,
-        timeoutStart.length - 1,
+        admissionMarker.length - 1,
       )
 
-      while (prefixLength > 0 && !pending.endsWith(timeoutStart.slice(
+      while (prefixLength > 0 && !pending.endsWith(admissionMarker.slice(
         0,
         prefixLength,
       ))) {
@@ -286,7 +288,7 @@ export async function execute({
           return
         }
 
-        if (timeoutStart && !timer) {
+        if (admissionMarker) {
           reject(new DeslopError(
             'COMMAND',
             `${command} exited without starting the check`,

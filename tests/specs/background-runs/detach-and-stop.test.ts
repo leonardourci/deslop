@@ -152,17 +152,18 @@ test(
   },
 )
 
-for (const wrapped of [
-  false,
-  true,
+for (const mode of [
+  'direct',
+  'wrapped',
+  'queued',
 ]) {
   test(
-    `stop ends a ${wrapped ? 'wrapped' : 'direct'} check and its children: no repair call, no proof, lock released`,
+    `stop ends a ${mode} check and its children: no repair call, no proof, lock released`,
     posix,
     async t => {
       const f = createScratchRepo({ t: t })
 
-      if (wrapped) {
+      if (mode === 'wrapped') {
         writeCheckWrapper({
           path: join(
             f.home,
@@ -177,6 +178,32 @@ for (const wrapped of [
         f.home,
         'gate',
       )
+
+      if (mode === 'queued') {
+        const wrapper = join(
+          f.home,
+          'queued-wrapper',
+        )
+        f.env.DESLOP_CHECK_WRAPPER = wrapper
+        writeFileSync(
+          wrapper,
+          `#!/usr/bin/env node
+const fs = require('node:fs')
+const gate = ${JSON.stringify(gate)}
+if (fs.existsSync(gate)) {
+  const [, , , , command, ...args] = process.argv
+  const result = require('node:child_process').spawnSync(command, args, { stdio: 'inherit' })
+  process.exitCode = result.status ?? 1
+} else {
+  fs.writeFileSync(gate + '.pid', String(process.pid))
+  fs.renameSync(gate + '.pid', gate + '.ready')
+  setInterval(() => {}, 1000)
+}
+`,
+          { mode: 0o755 },
+        )
+      }
+
       writeFileSync(
         join(
           f.root,
@@ -256,15 +283,22 @@ setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
         running({ pid: check }),
         false,
       )
-      assert.equal(
-        running({
-          pid: Number(readFileSync(
-            `${gate}.child`,
-            'utf8',
-          )),
-        }),
-        false,
-      )
+      if (mode === 'queued') {
+        assert.equal(
+          existsSync(`${gate}.child`),
+          false,
+        )
+      } else {
+        assert.equal(
+          running({
+            pid: Number(readFileSync(
+              `${gate}.child`,
+              'utf8',
+            )),
+          }),
+          false,
+        )
+      }
       assert.equal(
         run().error.code,
         'STOPPED',
