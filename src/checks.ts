@@ -88,7 +88,10 @@ async function commandCheck({
   let wrapper: string | undefined
 
   if (configuredWrapper) {
-    wrapper = resolve(cwd, configuredWrapper)
+    wrapper = resolve(
+      cwd,
+      configuredWrapper,
+    )
   } else if (existsSync(defaultWrapper)) {
     wrapper = defaultWrapper
   }
