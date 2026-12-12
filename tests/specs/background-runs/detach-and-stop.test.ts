@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { until, started } from '../../helpers/watch-detached-run.ts'
+import { writeCheckWrapper } from '../../helpers/write-check-wrapper.ts'
 import { running } from '../../helpers/is-process-running.ts'
 
 const posix = { skip: process.platform === 'win32' }
@@ -150,21 +151,38 @@ test(
     )
   },
 )
-test(
-  'stop ends the current run during a check and its children: no repair call, no proof, lock released',
-  posix,
-  async t => {
-    const f = createScratchRepo({ t: t })
-    const gate = join(
-      f.home,
-      'gate',
-    )
-    writeFileSync(
-      join(
-        f.root,
-        'check.cjs',
-      ),
-      `const fs=require('node:fs');
+
+for (const wrapped of [
+  false,
+  true,
+]) {
+  test(
+    `stop ends a ${wrapped ? 'wrapped' : 'direct'} check and its children: no repair call, no proof, lock released`,
+    posix,
+    async t => {
+      const f = createScratchRepo({ t: t })
+
+      if (wrapped) {
+        writeCheckWrapper({
+          path: join(
+            f.home,
+            '.othrys',
+            'runtime',
+            'heavy-run',
+          ),
+        })
+      }
+
+      const gate = join(
+        f.home,
+        'gate',
+      )
+      writeFileSync(
+        join(
+          f.root,
+          'check.cjs',
+        ),
+        `const fs=require('node:fs');
 const gate=${JSON.stringify(gate)};
 if(fs.existsSync(gate))process.exit(0);
 const child=require('node:child_process').spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(process.argv[1],String(process.pid));setInterval(()=>{},1000)",gate+'.child'],{stdio:'inherit'});
@@ -172,125 +190,127 @@ while(!fs.existsSync(gate+'.child')||!fs.readFileSync(gate+'.child','utf8'))Atom
 fs.writeFileSync(gate+'.pid',String(process.pid));
 fs.renameSync(gate+'.pid',gate+'.ready');
 setInterval(()=>{if(fs.existsSync(gate))process.exit(0)},20)`,
-    )
-    f.commit()
-    const detached = f.call({
-      args: [
-        'run',
-        '--detach',
-        '--reviewer',
-        'fixture',
-      ],
-    })
-    assert.equal(
-      detached.status,
-      0,
-      detached.stdout + detached.stderr,
-    )
-    const {
-      file,
-      run,
-    } = started({ output: detached.stdout })
-    const { pid } = run()
-    t.after(() => {
-      if (running({ pid: pid })) {
-        process.kill(
-          pid,
-          'SIGTERM',
-        )
-      }
-    })
-    await until({
-      directories: [
-        f.home,
-        dirname(file),
-      ],
-      signal: t.signal,
-      condition: () => {
-        assert.equal(
-          run().status,
-          'running',
-          JSON.stringify(run()),
-        )
-
-        return existsSync(`${gate}.ready`)
-      },
-    })
-    const check = Number(readFileSync(
-      `${gate}.ready`,
-      'utf8',
-    ))
-    assert.equal(
-      run().step,
-      'checks',
-    )
-    const stopped = f.call({ args: ['stop'] })
-    assert.equal(
-      stopped.status,
-      0,
-      stopped.stdout + stopped.stderr,
-    )
-    assert.match(
-      stopped.stdout,
-      new RegExp(`^run: stopped at checks, ${run().id}`),
-    )
-    assert.equal(
-      running({ pid: check }),
-      false,
-    )
-    assert.equal(
-      running({
-        pid: Number(readFileSync(
-          `${gate}.child`,
-          'utf8',
-        )),
-      }),
-      false,
-    )
-    assert.equal(
-      run().error.code,
-      'STOPPED',
-    )
-    assert.equal(
-      f.runs()[0].verdict,
-      'stopped',
-    )
-    assert.equal(
-      f.load().calls.length,
-      1,
-    )
-    assert.equal(
-      f.git({
+      )
+      f.commit()
+      const detached = f.call({
         args: [
-          'notes',
-          '--ref=deslop',
-          'list',
+          'run',
+          '--detach',
+          '--reviewer',
+          'fixture',
         ],
-      }),
-      '',
-    )
-    assert.equal(
-      f.call({ args: ['stop'] }).stdout.trim(),
-      'run: none in progress',
-    )
-    writeFileSync(
-      gate,
-      '',
-    )
-    const rerun = f.call({
-      args: [
-        'run',
-        '--reviewer',
-        'fixture',
-      ],
-    })
-    assert.equal(
-      rerun.status,
-      0,
-      rerun.stdout + rerun.stderr,
-    )
-  },
-)
+      })
+      assert.equal(
+        detached.status,
+        0,
+        detached.stdout + detached.stderr,
+      )
+      const {
+        file,
+        run,
+      } = started({ output: detached.stdout })
+      const { pid } = run()
+      t.after(() => {
+        if (running({ pid: pid })) {
+          process.kill(
+            pid,
+            'SIGTERM',
+          )
+        }
+      })
+      await until({
+        directories: [
+          f.home,
+          dirname(file),
+        ],
+        signal: t.signal,
+        condition: () => {
+          assert.equal(
+            run().status,
+            'running',
+            JSON.stringify(run()),
+          )
+
+          return existsSync(`${gate}.ready`)
+        },
+      })
+      const check = Number(readFileSync(
+        `${gate}.ready`,
+        'utf8',
+      ))
+      assert.equal(
+        run().step,
+        'checks',
+      )
+      const stopped = f.call({ args: ['stop'] })
+      assert.equal(
+        stopped.status,
+        0,
+        stopped.stdout + stopped.stderr,
+      )
+      assert.match(
+        stopped.stdout,
+        new RegExp(`^run: stopped at checks, ${run().id}`),
+      )
+      assert.equal(
+        running({ pid: check }),
+        false,
+      )
+      assert.equal(
+        running({
+          pid: Number(readFileSync(
+            `${gate}.child`,
+            'utf8',
+          )),
+        }),
+        false,
+      )
+      assert.equal(
+        run().error.code,
+        'STOPPED',
+      )
+      assert.equal(
+        f.runs()[0].verdict,
+        'stopped',
+      )
+      assert.equal(
+        f.load().calls.length,
+        1,
+      )
+      assert.equal(
+        f.git({
+          args: [
+            'notes',
+            '--ref=deslop',
+            'list',
+          ],
+        }),
+        '',
+      )
+      assert.equal(
+        f.call({ args: ['stop'] }).stdout.trim(),
+        'run: none in progress',
+      )
+      writeFileSync(
+        gate,
+        '',
+      )
+      const rerun = f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      })
+      assert.equal(
+        rerun.status,
+        0,
+        rerun.stdout + rerun.stderr,
+      )
+    },
+  )
+}
+
 test(
   'a detached run that cannot start reports why and leaves no run behind',
   t => {

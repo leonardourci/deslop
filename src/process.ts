@@ -35,6 +35,7 @@ export async function execute({
   log,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   timeoutCode = 'COMMAND_TIMEOUT',
+  timeoutStart,
   finishOnStop = false,
 }: {
   command: string
@@ -45,6 +46,7 @@ export async function execute({
   log?: Writable
   timeoutMs?: number
   timeoutCode?: string
+  timeoutStart?: string
   finishOnStop?: boolean
 }): Promise<string> {
   return await new Promise((
@@ -114,10 +116,19 @@ export async function execute({
       })
     }
 
-    const timer = setTimeout(
-      () => terminate({ reason: 'timeout' }),
-      timeoutMs,
-    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const startTimer = () => {
+      timer = setTimeout(
+        () => terminate({ reason: 'timeout' }),
+        timeoutMs,
+      )
+    }
+
+    if (!timeoutStart) {
+      startTimer()
+    }
+
     const handlers = finishOnStop || cleaningUp ? [] : STOP_SIGNALS.map(signal => ({
       signal,
       handler: () => terminate({ reason: signal }),
@@ -147,16 +158,52 @@ export async function execute({
 
     let stdout = ''
     let stderr = ''
+    let pending = ''
+
+    const writeOutput = ({ chunk }: { chunk: string }) => {
+      if (log) {
+        log.write(chunk)
+        stdout = (stdout + chunk).slice(-OUTPUT_TAIL_LENGTH)
+      } else {
+        stdout += chunk
+      }
+    }
+
+    const readyOutput = ({ chunk }: { chunk: string }) => {
+      if (!timeoutStart || timer) {
+        return chunk
+      }
+
+      pending += chunk
+      const index = pending.indexOf(timeoutStart)
+
+      if (index < 0) {
+        const end = Math.max(
+          0,
+          pending.length - timeoutStart.length + 1,
+        )
+        const output = pending.slice(
+          0,
+          end,
+        )
+        pending = pending.slice(end)
+
+        return output
+      }
+
+      const output = pending.slice(
+        0,
+        index,
+      ) + pending.slice(index + timeoutStart.length)
+      pending = ''
+      startTimer()
+
+      return output
+    }
+
     child.stdout.on(
       'data',
-      chunk => {
-        if (log) {
-          log.write(chunk)
-          stdout = (stdout + chunk).slice(-OUTPUT_TAIL_LENGTH)
-        } else {
-          stdout += chunk
-        }
-      },
+      chunk => writeOutput({ chunk: readyOutput({ chunk }) }),
     )
     child.stderr.on(
       'data',
@@ -211,12 +258,22 @@ export async function execute({
         clearTimeout(timer)
         await terminated
         cleanup()
+        writeOutput({ chunk: pending })
 
         if (status !== 0 || stoppedBy) {
           fail({
             status,
             signal,
           })
+
+          return
+        }
+
+        if (timeoutStart && !timer) {
+          reject(new DeslopError(
+            'COMMAND',
+            `${command} exited without starting the check`,
+          ))
 
           return
         }

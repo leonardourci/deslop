@@ -1,7 +1,10 @@
 import { execute } from './process.ts'
-import { createWriteStream, readFileSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { finished } from 'node:stream/promises'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { randomUUID } from 'node:crypto'
 import { lintInvocation } from './lint.ts'
 import { github, repository, waitForChecks } from './github.ts'
 import type { Check, Config, Selection } from './types.ts'
@@ -75,24 +78,50 @@ async function commandCheck({
   input?: string
 }) {
   const shell = process.platform === 'win32' ? 'cmd.exe' : '/bin/sh'
+  const defaultWrapper = join(
+    homedir(),
+    '.othrys',
+    'runtime',
+    'heavy-run',
+  )
+  const wrapper = process.env.DESLOP_CHECK_WRAPPER ||
+    (existsSync(defaultWrapper) ? defaultWrapper : undefined)
+  const timeoutStart = wrapper ? `\nDESLOP_CHECK_STARTED_${randomUUID()}\n` : undefined
+  const invocation = {
+    command: args ? command : shell,
+    args: args || (process.platform === 'win32' ? [
+      '/c',
+      command,
+    ] : [
+      '-c',
+      command,
+    ]),
+  }
   let ok = true
   const log = createWriteStream(file)
 
   try {
     await execute({
       cwd,
-      command: args ? command : shell,
-      args:
-        args ||
-        (process.platform === 'win32' ? [
-          '/c',
-          command,
-        ] : [
-          '-c',
-          command,
-        ]),
+      command: wrapper || invocation.command,
+      args: wrapper ? [
+        process.env.OTHRYS_TASK_ID || `deslop-${process.pid}`,
+        '--',
+        process.execPath,
+        fileURLToPath(new URL(
+          '../bin/check-command.js',
+          import.meta.url,
+        )),
+        invocation.command,
+        ...invocation.args,
+      ] : invocation.args,
       input,
+      env: wrapper ? {
+        ...process.env,
+        DESLOP_CHECK_START: timeoutStart,
+      } : process.env,
       timeoutMs: CHECK_TIMEOUT_MS,
+      timeoutStart,
       log,
     })
   } catch (error) {
