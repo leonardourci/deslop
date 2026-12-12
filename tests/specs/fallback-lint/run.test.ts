@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
-import { writeCheckWrapper } from '../../helpers/write-check-wrapper.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 import { lintFixture, lintCheck } from '../../helpers/enable-fallback-lint.ts'
 
@@ -13,14 +12,16 @@ test(
   'a repo without lint gets the shipped ESLint on changed files',
   t => {
     const f = lintFixture({ t: t })
-    writeCheckWrapper({
-      path: join(
-        f.home,
-        '.othrys',
-        'runtime',
-        'heavy-run',
-      ),
-    })
+    const wrapper = join(
+      f.home,
+      'lint-wrapper',
+    )
+    f.env.DESLOP_CHECK_WRAPPER = wrapper
+    writeFileSync(
+      wrapper,
+      '#!/bin/sh\nshift 2\necho "wrapper admitted check"\nexec "$@"\n',
+      { mode: 0o755 },
+    )
     writeFileSync(
       join(
         f.root,
@@ -41,6 +42,13 @@ test(
       1,
     )
     const check = lintCheck({ f: f })
+    assert.match(
+      readFileSync(
+        check.log,
+        'utf8',
+      ),
+      /^wrapper admitted check$/m,
+    )
     assert.equal(
       check.ok,
       false,

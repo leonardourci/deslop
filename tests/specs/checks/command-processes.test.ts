@@ -60,11 +60,28 @@ process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`,
       const commandLimitMs = COMMAND_LIMIT_MINUTES * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND
       const preload = join(
         f.home,
-        'short-command-limit.cjs',
+        'command-deadline.cjs',
       )
       writeFileSync(
         preload,
-        `const original=setTimeout;global.setTimeout=(fn,ms,...args)=>original(fn,ms===${commandLimitMs}?3000:ms,...args);`,
+        `const fs = require('node:fs')
+const original = setTimeout
+global.setTimeout = (callback, ms, ...args) => {
+  const timer = original(callback, ms, ...args)
+  if (ms !== ${commandLimitMs}) return timer
+  const child = process.env.HOME + '/child'
+  const watcher = fs.watch(process.env.HOME, expire)
+  watcher.unref()
+  expire()
+  return timer
+
+  function expire() {
+    if (!fs.existsSync(child) || !fs.readFileSync(child, 'utf8')) return
+    watcher.close()
+    setImmediate(callback, ...args)
+  }
+}
+`,
       )
       f.env.NODE_OPTIONS = `--require=${preload}`
       const result = f.call({

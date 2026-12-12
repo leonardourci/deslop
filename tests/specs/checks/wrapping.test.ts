@@ -24,16 +24,17 @@ for (const custom of [
     f.env.OTHRYS_TASK_ID = 'task-checks'
 
     if (custom) {
+      f.env.DESLOP_CHECK_WRAPPER = 'custom wrapper.cjs'
       const customWrapper = join(
-        f.home,
-        'custom wrapper.cjs',
+        f.root,
+        f.env.DESLOP_CHECK_WRAPPER,
       )
       writeCheckWrapper({ path: customWrapper })
-      f.env.DESLOP_CHECK_WRAPPER = customWrapper
       writeFileSync(
         wrapper,
         '#!/usr/bin/env node\nprocess.exit(1)\n',
       )
+      f.commit()
     }
 
     passed({

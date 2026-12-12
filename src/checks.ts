@@ -1,7 +1,7 @@
 import { execute } from './process.ts'
 import { createWriteStream, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { finished } from 'node:stream/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
@@ -84,8 +84,15 @@ async function commandCheck({
     'runtime',
     'heavy-run',
   )
-  const wrapper = process.env.DESLOP_CHECK_WRAPPER ||
-    (existsSync(defaultWrapper) ? defaultWrapper : undefined)
+  const configuredWrapper = process.env.DESLOP_CHECK_WRAPPER
+  let wrapper: string | undefined
+
+  if (configuredWrapper) {
+    wrapper = resolve(cwd, configuredWrapper)
+  } else if (existsSync(defaultWrapper)) {
+    wrapper = defaultWrapper
+  }
+
   const timeoutStart = wrapper ? `\nDESLOP_CHECK_STARTED_${randomUUID()}\n` : undefined
   const invocation = {
     command: args ? command : shell,
