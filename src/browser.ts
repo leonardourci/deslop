@@ -108,6 +108,7 @@ export async function startTryBrowser({
     child,
     'close',
   )
+
   const stop = async () => {
     try {
       process.kill(

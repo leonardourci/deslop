@@ -175,10 +175,19 @@ test(
   },
 )
 
-for (const [reason, command] of [
-  ['exits before serving the endpoint', 'exit 1'],
-  ['contains a null byte and cannot start', 'browser\0'],
-]) {
+for (const [
+  reason,
+  command,
+] of [
+    [
+      'exits before serving the endpoint',
+      'exit 1',
+    ],
+    [
+      'contains a null byte and cannot start',
+      'browser\0',
+    ],
+  ]) {
   test(
     `a browser command that ${reason} ends the run red before the try turn`,
     t => {
