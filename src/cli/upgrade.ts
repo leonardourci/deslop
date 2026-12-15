@@ -32,10 +32,11 @@ export async function upgrade({
     'deslop',
     'package.json',
   )
-  const current = JSON.parse(readFileSync(
+  const readInstalledVersion = () => JSON.parse(readFileSync(
     packageFile,
     'utf8',
   )).version as string
+  const current = readInstalledVersion()
 
   if (compareVersions({
     left: current,
@@ -86,16 +87,7 @@ export async function upgrade({
     cwd: root,
     log: process.stdout,
   })
-  const targetFile = join(
-    root,
-    'node_modules',
-    'deslop',
-    'package.json',
-  )
-  const target = JSON.parse(readFileSync(
-    targetFile,
-    'utf8',
-  )).version as string
+  const target = readInstalledVersion()
 
   if (target !== release.version) {
     throw new DeslopError(
@@ -108,7 +100,7 @@ export async function upgrade({
     command: process.execPath,
     args: [
       join(
-        dirname(targetFile),
+        dirname(packageFile),
         'bin',
         'migrate.js',
       ),

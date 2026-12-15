@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 const RELEASE_URL = 'https://api.github.com/repos/leonardourci/deslop/releases/latest'
 const RELEASE_TIMEOUT_MS = 2000
 
-export function installedVersion() {
+function installedVersion() {
   return JSON.parse(readFileSync(
     new URL(
       '../../package.json',
@@ -13,7 +13,7 @@ export function installedVersion() {
   )).version as string
 }
 
-export function versionParts({ version }: { version: string }) {
+function versionParts({ version }: { version: string }) {
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
     throw new Error(`Unsupported deslop version: ${version}`)
   }
@@ -43,12 +43,13 @@ export function compareVersions({
 }
 
 export async function latestRelease({ signal }: { signal?: AbortSignal } = {}) {
+  const timeout = AbortSignal.timeout(RELEASE_TIMEOUT_MS)
   const response = await fetch(RELEASE_URL, {
     headers: { 'Cache-Control': 'no-cache' },
     signal: signal ? AbortSignal.any([
       signal,
-      AbortSignal.timeout(RELEASE_TIMEOUT_MS),
-    ]) : AbortSignal.timeout(RELEASE_TIMEOUT_MS),
+      timeout,
+    ]) : timeout,
   })
 
   if (!response.ok) {
@@ -73,9 +74,10 @@ export async function latestRelease({ signal }: { signal?: AbortSignal } = {}) {
 export function backgroundRelease() {
   const controller = new AbortController()
   let warning: string | undefined
-  const current = installedVersion()
   void latestRelease({ signal: controller.signal })
     .then(({ version }) => {
+      const current = installedVersion()
+
       if (compareVersions({
         left: version,
         right: current,

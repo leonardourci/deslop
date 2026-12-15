@@ -5,7 +5,14 @@ import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { releaseFixture } from '../../helpers/release-fixture.ts'
 import { passed } from '../../helpers/run-deslop.ts'
-import { installedVersion } from '../../../src/upgrade/release.ts'
+
+const current = JSON.parse(readFileSync(
+  new URL(
+    '../../../package.json',
+    import.meta.url,
+  ),
+  'utf8',
+)).version
 
 for (const scenario of [
   {
@@ -15,7 +22,7 @@ for (const scenario of [
   },
   {
     name: 'same version',
-    tag: `v${installedVersion()}`,
+    tag: `v${current}`,
     warns: false,
   },
   {
@@ -62,7 +69,7 @@ for (const scenario of [
     if (scenario.warns) {
       assert.equal(
         warning,
-        `deslop 99.0.0 is available (this repo runs ${installedVersion()}). Run: deslop upgrade`,
+        `deslop 99.0.0 is available (this repo runs ${current}). Run: deslop upgrade`,
       )
       assert.ok(result.stdout.includes(warning))
     } else {

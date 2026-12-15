@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { releaseFixture } from '../../helpers/release-fixture.ts'
-import { passed } from '../../helpers/run-deslop.ts'
+import { failed, passed } from '../../helpers/run-deslop.ts'
 
 const fakeMigrations = `
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -99,6 +99,13 @@ test('a failed install does not run migrations', t => {
     migrations: fakeMigrations,
   })
   f.env.FAIL_INSTALL = '1'
+  writeFileSync(
+    join(
+      f.root,
+      'node_modules/deslop/bin/migrate.js',
+    ),
+    "import { writeFileSync } from 'node:fs'\nwriteFileSync('repo-config.json', '{}')",
+  )
   const result = f.call({ args: ['upgrade'] })
   assert.notEqual(
     result.status,
@@ -126,13 +133,52 @@ test('a failed install does not run migrations', t => {
   )
 })
 
+test('upgrade refuses to run migrations from a different installed version', t => {
+  const f = createScratchRepo({ t })
+  releaseFixture({
+    f,
+    installed: '0.3.1',
+    migrations: fakeMigrations,
+  })
+  const file = join(
+    f.root,
+    'repo-config.json',
+  )
+  writeFileSync(
+    file,
+    JSON.stringify({ oldKey: 'kept' }),
+  )
+  f.commit()
+  const result = f.call({ args: ['upgrade'] })
+  failed({
+    result,
+    code: 'UPGRADE',
+  })
+  assert.match(
+    result.stderr,
+    /Expected deslop 0\.4\.0 after installation, found 0\.3\.1/,
+  )
+  assert.deepEqual(
+    JSON.parse(readFileSync(
+      file,
+      'utf8',
+    )),
+    { oldKey: 'kept' },
+  )
+})
+
 test('migration failures stop the upgrade and name how to retry without making a commit', t => {
   const f = createScratchRepo({ t })
   releaseFixture({
     f,
     migrations: fakeMigrations.replace(
       "rename('middle', 'newKey')",
-      "() => { throw new Error('cannot migrate config') }",
+      `({ root }) => {
+        if (!JSON.parse(readFileSync(join(root, 'repo-config.json'), 'utf8')).ready) {
+          throw new Error('cannot migrate config')
+        }
+        return rename('middle', 'newKey')({ root })
+      }`,
     ),
   })
   writeFileSync(
@@ -175,6 +221,64 @@ test('migration failures stop the upgrade and name how to retry without making a
   assert.doesNotMatch(
     result.stdout,
     /Upgraded deslop/,
+  )
+  const alias = join(
+    f.home,
+    "owner's repo",
+  )
+  symlinkSync(
+    f.root,
+    alias,
+  )
+  const retry = spawnSync(
+    process.execPath,
+    [
+      join(
+        alias,
+        'node_modules/deslop/bin/migrate.js',
+      ),
+      alias,
+      '0.3.0',
+      '0.4.0',
+    ],
+    {
+      env: f.env,
+      encoding: 'utf8',
+    },
+  )
+  const command = retry.stderr.match(/correct the problem and rerun (.+)/)?.[1]
+  assert.ok(command, retry.stderr)
+  const file = join(
+    f.root,
+    'repo-config.json',
+  )
+  writeFileSync(
+    file,
+    JSON.stringify({
+      middle: 'kept',
+      ready: true,
+    }),
+  )
+  const resumed = spawnSync(command, {
+    shell: true,
+    cwd: f.root,
+    env: f.env,
+    encoding: 'utf8',
+  })
+  assert.equal(
+    resumed.status,
+    0,
+    resumed.stderr,
+  )
+  assert.deepEqual(
+    JSON.parse(readFileSync(
+      file,
+      'utf8',
+    )),
+    {
+      newKey: 'kept',
+      ready: true,
+    },
   )
   assert.equal(
     f.git({

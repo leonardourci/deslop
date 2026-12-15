@@ -1,21 +1,35 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { releaseFixture } from '../../helpers/release-fixture.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 
-for (const manager of [
-  'pnpm',
-  'npm',
+for (const { manager, declared } of [
+  { manager: 'pnpm', declared: undefined },
+  { manager: 'npm', declared: undefined },
+  { manager: 'npm', declared: 'npm@11.0.0' },
 ]) {
-  test(`upgrade uses ${manager} to change the dev dependency and lockfile without a commit`, t => {
+  test(`upgrade uses ${declared ?? manager} to change the dev dependency and lockfile without a commit`, t => {
     const f = createScratchRepo({ t })
     releaseFixture({
       f,
       manager,
+      declared,
     })
+
+    if (declared) {
+      writeFileSync(
+        join(
+          f.root,
+          'pnpm-lock.yaml',
+        ),
+        'stale',
+      )
+      f.commit()
+    }
+
     const head = f.git({
       args: [
         'rev-parse',
@@ -109,10 +123,7 @@ for (const scenario of [
     })
     const result = f.call({ args: scenario.args })
     passed({ result })
-    assert.match(
-      result.stdout,
-      /deslop current: 0.3.0; latest:/,
-    )
+    assert.ok(result.stdout.includes(`deslop current: 0.3.0; latest: ${scenario.tag?.slice(1) ?? '0.4.0'}`))
     assert.equal(
       existsSync(join(
         f.home,
@@ -136,14 +147,32 @@ for (const scenario of [
   {
     name: 'network failure',
     mode: 'failure',
+    message: /Cannot check the latest/,
   },
   {
     name: 'invalid tag',
     mode: 'invalid',
+    message: /Cannot check the latest/,
+  },
+  {
+    name: 'a prerelease tag',
+    tag: 'v0.4.0-beta.1',
+    message: /Cannot check the latest/,
+  },
+  {
+    name: 'an unsupported declared manager',
+    declared: 'yarn@4.0.0',
+    message: /Unsupported package manager: yarn@4/,
+  },
+  {
+    name: 'a missing dev dependency',
+    missingDependency: true,
+    message: /needs deslop in devDependencies/,
   },
   {
     name: 'unsupported starting version',
     current: '0.2.0',
+    message: /oldest supported version is 0.3.0/,
   },
 ]) {
   test(`upgrade refuses ${scenario.name} before changing the repo`, t => {
@@ -152,6 +181,18 @@ for (const scenario of [
       f,
       ...scenario,
     })
+
+    if (scenario.missingDependency) {
+      writeFileSync(
+        join(
+          f.root,
+          'package.json',
+        ),
+        '{}',
+      )
+      f.commit()
+    }
+
     const result = f.call({ args: ['upgrade'] })
     failed({
       result,
@@ -159,7 +200,7 @@ for (const scenario of [
     })
     assert.match(
       result.stderr,
-      scenario.current ? /oldest supported version is 0.3.0/ : /Cannot check the latest/,
+      scenario.message,
     )
     assert.equal(
       existsSync(join(

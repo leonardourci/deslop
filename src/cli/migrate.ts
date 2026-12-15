@@ -38,7 +38,4 @@ async function migrate() {
   }
 }
 
-await migrate().catch(error => {
-  console.error(`Migration failed: ${error.message}. Dependency may already be upgraded; correct the problem and rerun ${process.execPath} ${process.argv[1]} ${root} ${from} ${target}`)
-  process.exitCode = 1
-})
+await migrate()

@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { createScratchRepo } from './create-scratch-repo.ts'
 
 type Fixture = ReturnType<typeof createScratchRepo>
@@ -11,6 +11,8 @@ export function releaseFixture({
   mode = 'ok',
   current = '0.3.0',
   manager = 'npm',
+  declared,
+  installed = tag.slice(1),
   migrations,
 }: {
   f: Fixture
@@ -18,6 +20,8 @@ export function releaseFixture({
   mode?: string
   current?: string
   manager?: string
+  declared?: string
+  installed?: string
   migrations?: string
 }) {
   const mock = join(
@@ -42,7 +46,7 @@ globalThis.fetch = async (url, options) => {
   return { ok: true, json: async () => (${mode === 'invalid' ? '({ tag_name: "nonsense" })' : JSON.stringify({ tag_name: tag })}) }
 }
 `)
-  f.env.NODE_OPTIONS = `--import=${mock}`
+  f.env.NODE_OPTIONS = `--import=${pathToFileURL(mock).href}`
   const pkg = join(
     f.root,
     'node_modules',
@@ -127,12 +131,14 @@ globalThis.fetch = async (url, options) => {
     ),
   )
 
+  const targetMigrations = join(
+    f.home,
+    'target-migrations.ts',
+  )
+
   if (migrations) {
     writeFileSync(
-      join(
-        f.home,
-        'target-migrations.ts',
-      ),
+      targetMigrations,
       migrations,
     )
   }
@@ -149,7 +155,10 @@ globalThis.fetch = async (url, options) => {
       f.root,
       'package.json',
     ),
-    JSON.stringify({ devDependencies: { deslop: 'old.tgz' } }),
+    JSON.stringify({
+      devDependencies: { deslop: 'old.tgz' },
+      packageManager: declared,
+    }),
   )
 
   if (manager === 'pnpm') {
@@ -186,14 +195,9 @@ const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 pkg.devDependencies.deslop = args.at(-1)
 fs.writeFileSync('package.json', JSON.stringify(pkg))
 fs.writeFileSync(${JSON.stringify(manager === 'pnpm' ? 'pnpm-lock.yaml' : 'package-lock.json')}, 'updated lockfile')
-if (fs.existsSync(${JSON.stringify(join(
-  f.home,
-  'target-migrations.ts',
-))})) fs.copyFileSync(${JSON.stringify(join(
-  f.home,
-  'target-migrations.ts',
-))}, path.join('node_modules', 'deslop', 'src', 'upgrade', 'migrations.ts'))
-fs.writeFileSync(path.join('node_modules', 'deslop', 'package.json'), JSON.stringify({name: 'deslop', version: ${JSON.stringify(tag.slice(1))}, type: 'module'}))
+const migrations = ${JSON.stringify(targetMigrations)}
+if (fs.existsSync(migrations)) fs.copyFileSync(migrations, path.join('node_modules', 'deslop', 'src', 'upgrade', 'migrations.ts'))
+fs.writeFileSync(path.join('node_modules', 'deslop', 'package.json'), JSON.stringify({name: 'deslop', version: ${JSON.stringify(installed)}, type: 'module'}))
 `, { mode: 0o755 })
   f.commit()
 }
