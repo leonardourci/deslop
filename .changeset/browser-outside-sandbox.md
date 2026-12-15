@@ -2,4 +2,4 @@
 "deslop": minor
 ---
 
-`ui` try turns on Codex can now drive a browser: set `tryBrowser` to a command that serves the Chrome DevTools Protocol on `$DESLOP_BROWSER_PORT`, and deslop runs it outside Codex's macOS sandbox, hands the agent `DESLOP_BROWSER_URL` and stops it after the turn.
+Set `tryBrowser` to run a headless browser outside the agent sandbox during `ui` try turns. The command must serve the Chrome DevTools Protocol on `$DESLOP_BROWSER_PORT`. Deslop gives the agent `DESLOP_BROWSER_URL` and stops the browser after the turn.

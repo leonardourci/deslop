@@ -57,12 +57,13 @@ export async function tryChange({
   let browser: Awaited<ReturnType<typeof startTryBrowser>> | undefined
 
   try {
-    browser = await browserFor({
-      ui: plan.mode === 'ui',
-      command: turn.config.tryBrowser,
-      cwd,
-      tryDir,
-    })
+    if (plan.mode === 'ui' && turn.config.tryBrowser) {
+      browser = await startTryBrowser({
+        command: turn.config.tryBrowser,
+        cwd,
+        tryDir,
+      })
+    }
 
     session = await agentEdits({
       ...turn,
@@ -88,18 +89,21 @@ export async function tryChange({
       unfixed,
     })
   } finally {
-    browser?.stop()
-    rmSync(
-      tryDir,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-    data.try = {
-      mode: plan.mode,
-      source: plan.source,
-      seconds: Math.round((Date.now() - started) / MILLISECONDS_PER_SECOND),
+    try {
+      await browser?.stop()
+    } finally {
+      rmSync(
+        tryDir,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+      data.try = {
+        mode: plan.mode,
+        source: plan.source,
+        seconds: Math.round((Date.now() - started) / MILLISECONDS_PER_SECOND),
+      }
     }
   }
 
@@ -184,24 +188,4 @@ function readUnfixedTry({
   }
 
   return unfixed
-}
-
-async function browserFor({
-  ui,
-  command,
-  cwd,
-  tryDir,
-}: {
-  ui: boolean
-  command?: string
-  cwd: string
-  tryDir: string
-}) {
-  return ui && command
-    ? await startTryBrowser({
-      command,
-      cwd,
-      tryDir,
-    })
-    : undefined
 }

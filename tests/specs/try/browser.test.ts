@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { writeFakeBrowser } from '../../helpers/fake-browser.ts'
 import { running } from '../../helpers/is-process-running.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 
-const realCodex = process.env.PATH.split(delimiter)
+const realCodex = process.platform === 'darwin' && process.env.PATH.split(delimiter)
   .map(path => join(
     path,
     'codex',
@@ -31,10 +31,10 @@ const realCodex = process.env.PATH.split(delimiter)
   })
 
 function uiRepo({ t }: { t: Parameters<typeof createScratchRepo>[0]['t'] }) {
-  const f = createScratchRepo({ t: t })
+  const f = createScratchRepo({ t })
   const browser = writeFakeBrowser({ home: f.home })
   f.config.kinds[0].try = 'ui'
-  f.config.tryBrowser = `node ${browser.script} ${browser.pidFile}`
+  f.config.tryBrowser = `node "${browser.script}" "${browser.pidFile}"`
   f.configure()
   writeFileSync(
     join(
@@ -57,7 +57,7 @@ test(
     const {
       f,
       browser,
-    } = uiRepo({ t: t })
+    } = uiRepo({ t })
     const state = f.load()
     state.actions = [
       {},
@@ -96,12 +96,51 @@ test(
 )
 
 test(
+  'a failed ui reviewer leaves no browser or scratch directory behind',
+  t => {
+    const {
+      f,
+      browser,
+    } = uiRepo({ t })
+    const state = f.load()
+    state.actions = [
+      {},
+      { exit: 1 },
+    ]
+    f.save({ value: state })
+    failed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+      code: 'COMMAND',
+    })
+    assert.equal(
+      existsSync(f.load().calls[1].tryDir),
+      false,
+    )
+    assert.equal(
+      running({
+        pid: Number(readFileSync(
+          browser.pidFile,
+          'utf8',
+        )),
+      }),
+      false,
+    )
+  },
+)
+
+test(
   'a code try turn starts no browser',
   t => {
     const {
       f,
       browser,
-    } = uiRepo({ t: t })
+    } = uiRepo({ t })
     f.config.kinds[0].try = 'code'
     f.configure()
     f.commit()
@@ -118,40 +157,52 @@ test(
       f.load().calls[1].browserUrl,
       undefined,
     )
-    assert.throws(() => readFileSync(browser.pidFile))
+    assert.throws(
+      () => readFileSync(browser.pidFile),
+      { code: 'ENOENT' },
+    )
   },
 )
 
-test(
-  'a browser that never serves the endpoint ends the run red',
-  t => {
-    const { f } = uiRepo({ t: t })
-    f.config.tryBrowser = 'exit 1'
-    f.configure()
-    f.commit()
-    const result = f.call({
-      args: [
-        'run',
-        '--reviewer',
-        'fixture',
-      ],
-    })
-    failed({
-      result,
-      code: 'TRY_BROWSER',
-    })
-  },
-)
+for (const [reason, command] of [
+  ['exits before serving the endpoint', 'exit 1'],
+  ['contains a null byte and cannot start', 'browser\0'],
+]) {
+  test(
+    `a browser command that ${reason} ends the run red before the try turn`,
+    t => {
+      const { f } = uiRepo({ t })
+      f.config.tryBrowser = command
+      f.configure()
+      f.commit()
+      const result = f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      })
+      failed({
+        result,
+        code: 'TRY_BROWSER',
+      })
+      assert.equal(
+        f.load().calls.length,
+        1,
+      )
+    },
+  )
+}
 
 test(
   'a Codex-sandboxed reviewer opens a page through the endpoint',
   {
-    skip: process.platform !== 'darwin' || !realCodex
+    skip: !realCodex
       ? 'needs the Codex macOS sandbox'
       : false,
   },
   t => {
-    const { f } = uiRepo({ t: t })
+    const { f } = uiRepo({ t })
     const codex = join(
       f.bin,
       'codex',
@@ -162,15 +213,15 @@ test(
 const cp = require('node:child_process');
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-let prompt = '';
-process.stdin.on('data', value => prompt += value);
+process.stdin.resume();
 process.stdin.on('end', () => {
   console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
   const url = process.env.DESLOP_BROWSER_URL;
   if (!url) return;
   const profile = args.flatMap((arg, index) => args[index - 1] === '-c' && /^(default_permissions|permissions\\.)/.test(arg) ? ['-c', arg] : []);
-  const page = cp.spawnSync(${JSON.stringify(realCodex)}, ['sandbox', ...profile, '--', process.execPath, '-e', "require('http').get(process.argv[1] + '/page', r => { let b = ''; r.on('data', c => b += c); r.on('end', () => console.log(b)); }).on('error', e => console.log('ERR ' + e.code))", url], { encoding: 'utf8' });
-  fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'sandboxed page: ' + page.stdout.trim() + '\\n');
+  const fetchPage = "fetch(process.env.DESLOP_BROWSER_URL + '/page').then(response => response.text()).then(console.log)";
+  const page = cp.execFileSync(${JSON.stringify(realCodex)}, ['sandbox', ...profile, '--', process.execPath, '-e', fetchPage], { encoding: 'utf8' });
+  fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'sandboxed page: ' + page.trim() + '\\n');
 });
 `,
       { mode: 0o755 },

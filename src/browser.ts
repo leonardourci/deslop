@@ -1,6 +1,8 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
 import { get } from 'node:http'
 import { createServer } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
 import { DeslopError } from './process.ts'
 
 const START_TIMEOUT_MS = 30_000
@@ -28,13 +30,20 @@ function freePort() {
   })
 }
 
-function answers({ port }: { port: number }) {
+function answers({
+  port,
+  signal,
+}: {
+  port: number
+  signal: AbortSignal
+}) {
   return new Promise<boolean>(resolve => {
     const request = get(
       {
         host: '127.0.0.1',
         port,
         path: '/json/version',
+        signal,
         timeout: 1000,
       },
       response => {
@@ -60,94 +69,84 @@ export async function startTryBrowser({
   command,
   cwd,
   tryDir,
-  env = process.env,
 }: {
   command: string
   cwd: string
   tryDir: string
-  env?: NodeJS.ProcessEnv
 }) {
-  const port = await freePort()
-  const child = spawn(
-    command,
-    {
-      cwd,
-      shell: true,
-      detached: true,
-      stdio: 'ignore',
-      env: {
-        ...env,
-        DESLOP_BROWSER_PORT: String(port),
-        DESLOP_TRY_DIR: tryDir,
-      },
-    },
-  )
-  let exited = false
-  child.once(
-    'exit',
-    () => {
-      exited = true
-    },
-  )
+  let port: number
+  let child: ChildProcess
 
-  const stop = () => {
+  try {
+    port = await freePort()
+    child = spawn(
+      command,
+      {
+        cwd,
+        shell: true,
+        detached: true,
+        stdio: 'ignore',
+        env: {
+          ...process.env,
+          DESLOP_BROWSER_PORT: String(port),
+          DESLOP_TRY_DIR: tryDir,
+        },
+      },
+    )
+    await once(
+      child,
+      'spawn',
+    )
+  } catch (error) {
+    throw new DeslopError(
+      'TRY_BROWSER',
+      `Could not start tryBrowser: ${error.message}`,
+    )
+  }
+
+  const closed = once(
+    child,
+    'close',
+  )
+  const stop = async () => {
     try {
       process.kill(
         -child.pid,
         'SIGKILL',
       )
-    } catch {
-      // KEEP: The group is already gone.
+    } catch (error) {
+      if (error.code !== 'ESRCH') {
+        child.unref()
+        throw new DeslopError(
+          'TRY_BROWSER',
+          `Could not stop tryBrowser: ${error.message}`,
+        )
+      }
     }
+
+    await closed
   }
 
-  const deadline = Date.now() + START_TIMEOUT_MS
-  const ready = await endpointReady({
-    port,
-    deadline,
-    exited: () => exited,
-  })
+  const signal = AbortSignal.timeout(START_TIMEOUT_MS)
 
-  if (!ready) {
-    stop()
+  while (!signal.aborted && child.exitCode === null && child.signalCode === null) {
+    if (await answers({
+      port,
+      signal,
+    })) {
+      return {
+        url: `http://127.0.0.1:${port}`,
+        stop,
+      }
+    }
 
-    throw new DeslopError(
-      'TRY_BROWSER',
-      `tryBrowser did not serve a debugging endpoint on 127.0.0.1:${port} (/json/version); it must listen on $DESLOP_BROWSER_PORT`,
-    )
+    await delay(POLL_MS)
   }
 
-  return {
-    url: `http://127.0.0.1:${port}`,
-    stop,
-  }
-}
+  await stop()
 
-async function endpointReady({
-  port,
-  deadline,
-  exited,
-}: {
-  port: number
-  deadline: number
-  exited: () => boolean
-}): Promise<boolean> {
-  if (await answers({ port })) {
-    return true
-  }
-
-  if (exited() || Date.now() > deadline) {
-    return false
-  }
-
-  await new Promise(resolve => setTimeout(
-    resolve,
-    POLL_MS,
-  ))
-
-  return await endpointReady({
-    port,
-    deadline,
-    exited,
-  })
+  throw new DeslopError(
+    'TRY_BROWSER',
+    `tryBrowser did not serve a debugging endpoint on 127.0.0.1:${port} (/json/version); it must listen on $DESLOP_BROWSER_PORT`,
+  )
 }

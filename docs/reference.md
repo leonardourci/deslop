@@ -62,9 +62,17 @@ Once the checks pass, deslop can also have the agent try the change to find bugs
 - `code`: the agent exercises the changed logic directly. It calls the function, runs the CLI or hits the API with real cases.
 - `ui`: the same, plus it starts the app and drives the changed screens in a headless browser of its choosing, then stops what it started.
 
-Deslop manages no app. It picks the mode and passes the guidance; the agent uses the repository's own commands. The repo-level `tryNotes` string says how to run the app, for example `"tryNotes": "pnpm web:dev serves port 5173"`.
+The agent starts the app with the repository's commands. Use `tryNotes` to tell it how, for example `"tryNotes": "pnpm web:dev serves port 5173"`.
 
-Codex's macOS sandbox cannot start any browser (Chromium, Firefox and WebKit all fail registering Mach ports), so `ui` runs on Codex need `tryBrowser`: a command that starts a headless browser serving the DevTools Protocol on `$DESLOP_BROWSER_PORT`, for example `"tryBrowser": "chrome-headless-shell --remote-debugging-port=$DESLOP_BROWSER_PORT --user-data-dir=$DESLOP_TRY_DIR/profile"`. Deslop runs it outside the sandbox, passes the agent `DESLOP_BROWSER_URL` and kills it after the turn. Claude's sandbox does not need it.
+On macOS, Codex blocks the Mach port registration that Chromium, Firefox and WebKit need at startup. Set `tryBrowser` to launch a headless browser outside the sandbox. Claude does not need this setting. When configured, it applies to every `ui` turn.
+
+```json
+{
+  "tryBrowser": "chrome-headless-shell --remote-debugging-port=$DESLOP_BROWSER_PORT --user-data-dir=\"$DESLOP_TRY_DIR/profile\""
+}
+```
+
+The command must serve the Chrome DevTools Protocol on `127.0.0.1:$DESLOP_BROWSER_PORT`. Deslop gives the agent the endpoint in `DESLOP_BROWSER_URL` and stops the browser after the turn.
 
 With several kinds selected, the highest mode applies. The first `Try: none`, `Try: code` or `Try: ui` line outside HTML comments overrides that default, wherever it appears in the PR body. Use "How to try it" for steps and inputs. An invalid `Try:` value in that section stops the run with a usage error.
 
