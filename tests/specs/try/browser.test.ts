@@ -240,7 +240,10 @@ process.stdin.on('end', () => {
   if (!url) return;
   const profile = args.flatMap((arg, index) => args[index - 1] === '-c' && /^(default_permissions|permissions\\.)/.test(arg) ? ['-c', arg] : []);
   const fetchPage = "fetch(process.env.DESLOP_BROWSER_URL + '/page').then(response => response.text()).then(console.log)";
-  const page = cp.execFileSync(${JSON.stringify(realCodex)}, ['sandbox', ...profile, '--', process.execPath, '-e', fetchPage], { encoding: 'utf8' });
+  const page = cp.execFileSync(${JSON.stringify(realCodex)}, ['sandbox', ...profile, '--', process.execPath, '-e', fetchPage], {
+    encoding: 'utf8',
+    env: { ...process.env, CODEX_HOME: ${JSON.stringify(f.home)} },
+  });
   fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'sandboxed page: ' + page.trim() + '\\n');
 });
 `,

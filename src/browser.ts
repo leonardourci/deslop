@@ -109,6 +109,17 @@ export async function startTryBrowser({
     'close',
   )
 
+  const handleStopError = (error: NodeJS.ErrnoException) => {
+    if (error.code === 'ESRCH') {
+      return
+    }
+
+    child.unref()
+    throw new DeslopError(
+      'TRY_BROWSER',
+      `Could not stop tryBrowser: ${error.message}`,
+    )
+  }
   const stop = async () => {
     try {
       process.kill(
@@ -116,13 +127,7 @@ export async function startTryBrowser({
         'SIGKILL',
       )
     } catch (error) {
-      if (error.code !== 'ESRCH') {
-        child.unref()
-        throw new DeslopError(
-          'TRY_BROWSER',
-          `Could not stop tryBrowser: ${error.message}`,
-        )
-      }
+      handleStopError(error)
     }
 
     await closed
@@ -132,24 +137,18 @@ export async function startTryBrowser({
 
   const starting = () => !signal.aborted && child.exitCode === null && child.signalCode === null
 
-  while (starting()) {
-    const ready = await answers({
-      port,
-      signal,
-    })
-
-    if (!starting()) {
-      break
-    }
-
-    if (ready) {
-      return {
-        url: `http://127.0.0.1:${port}`,
-        stop,
-      }
-    }
-
+  while (starting() && !(await answers({
+    port,
+    signal,
+  }))) {
     await delay(POLL_MS)
+  }
+
+  if (starting()) {
+    return {
+      url: `http://127.0.0.1:${port}`,
+      stop,
+    }
   }
 
   await stop()
