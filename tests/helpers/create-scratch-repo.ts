@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import type { Config, Provider } from '../../src/types.ts'
 import { fakeAgent } from './fake-agent.ts'
@@ -75,6 +76,10 @@ export function createScratchRepo({ t }: { t: TestContext }) {
     TMP: home,
     TEMP: home,
     DESLOP_TEST_STATE: stateFile,
+    NODE_OPTIONS: `--import=${fileURLToPath(new URL(
+      './disable-network.ts',
+      import.meta.url,
+    ))}`,
   }
 
   if (process.env.SystemRoot) {
