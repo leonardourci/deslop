@@ -64,7 +64,7 @@ Once the checks pass, deslop can also have the agent try the change to find bugs
 
 The agent starts the app with the repository's commands. Use `tryNotes` to tell it how, for example `"tryNotes": "pnpm web:dev serves port 5173"`.
 
-On macOS, Codex blocks the Mach port registration that Chromium, Firefox and WebKit need at startup. Set `tryBrowser` to launch a headless browser outside the sandbox. Claude does not need this setting. When configured, it applies to every `ui` turn.
+On macOS, the Codex sandbox blocks the Mach port registration that Chromium, Firefox and WebKit need at startup. Set `tryBrowser` to launch a headless browser outside the sandbox for every `ui` turn, regardless of reviewer.
 
 ```json
 {
@@ -72,7 +72,7 @@ On macOS, Codex blocks the Mach port registration that Chromium, Firefox and Web
 }
 ```
 
-The command must serve the Chrome DevTools Protocol on `127.0.0.1:$DESLOP_BROWSER_PORT`. Deslop gives the agent the endpoint in `DESLOP_BROWSER_URL` and stops the browser after the turn.
+Keep the command in the foreground and serve the Chrome DevTools Protocol on `127.0.0.1:$DESLOP_BROWSER_PORT`. Use a fresh profile under `DESLOP_TRY_DIR` so the agent has no access to your usual browser session. Deslop gives the agent the endpoint in `DESLOP_BROWSER_URL` and stops the browser after the turn.
 
 With several kinds selected, the highest mode applies. The first `Try: none`, `Try: code` or `Try: ui` line outside HTML comments overrides that default, wherever it appears in the PR body. Use "How to try it" for steps and inputs. An invalid `Try:` value in that section stops the run with a usage error.
 

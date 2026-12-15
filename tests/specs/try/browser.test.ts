@@ -52,7 +52,7 @@ function uiRepo({ t }: { t: Parameters<typeof createScratchRepo>[0]['t'] }) {
 }
 
 test(
-  'a ui try turn gets a debugging endpoint to a browser deslop runs outside the agent and stops afterwards',
+  'a ui try turn waits for the browser to become ready and deslop stops it afterwards',
   t => {
     const {
       f,
@@ -74,6 +74,17 @@ test(
       }),
     })
     const call = f.load().calls[1]
+    assert.equal(
+      readFileSync(
+        `${browser.pidFile}.dir`,
+        'utf8',
+      ),
+      call.tryDir,
+    )
+    assert.equal(
+      existsSync(call.tryDir),
+      false,
+    )
     assert.match(
       call.browserUrl,
       /^http:\/\/127\.0\.0\.1:\d+$/,
@@ -195,7 +206,7 @@ for (const [reason, command] of [
 }
 
 test(
-  'a Codex-sandboxed reviewer opens a page through the endpoint',
+  'the Codex macOS sandbox can fetch a page from the fake browser over loopback',
   {
     skip: !realCodex
       ? 'needs the Codex macOS sandbox'

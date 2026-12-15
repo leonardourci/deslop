@@ -9,9 +9,27 @@ export function writeFakeBrowser({ home }: { home: string }) {
   writeFileSync(
     script,
     `const http = require('node:http');
-require('node:fs').writeFileSync(process.argv[2], String(process.pid));
+const fs = require('node:fs');
+fs.writeFileSync(process.argv[2], String(process.pid));
+fs.writeFileSync(process.argv[2] + '.dir', process.env.DESLOP_TRY_DIR);
+let starting = true;
+let ready = false;
 http.createServer((request, response) => {
-  response.end(request.url === '/json/version' ? '{"Browser":"fake"}' : '<h1>fake page</h1>');
+  if (request.url === '/json/version') {
+    if (starting) {
+      starting = false;
+      response.writeHead(503).end();
+      return;
+    }
+    ready = true;
+    response.end('{"Browser":"fake"}');
+    return;
+  }
+  if (!ready || request.url !== '/page') {
+    response.writeHead(404).end();
+    return;
+  }
+  response.end('<h1>fake page</h1>');
 }).listen(Number(process.env.DESLOP_BROWSER_PORT), '127.0.0.1');`,
   )
 

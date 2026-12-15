@@ -129,11 +129,19 @@ export async function startTryBrowser({
 
   const signal = AbortSignal.timeout(START_TIMEOUT_MS)
 
-  while (!signal.aborted && child.exitCode === null && child.signalCode === null) {
-    if (await answers({
+  const starting = () => !signal.aborted && child.exitCode === null && child.signalCode === null
+
+  while (starting()) {
+    const ready = await answers({
       port,
       signal,
-    })) {
+    })
+
+    if (!starting()) {
+      break
+    }
+
+    if (ready) {
       return {
         url: `http://127.0.0.1:${port}`,
         stop,
