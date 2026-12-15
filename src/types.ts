@@ -29,6 +29,7 @@ export type Config = MopSettings & {
   publishLocal?: boolean
   fallbackLint?: boolean
   tryNotes?: string
+  tryBrowser?: string
   reReview?: boolean
   prBody?: 'suggest' | 'apply' | 'off'
 }

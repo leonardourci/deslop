@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { git, DeslopError } from '../process.ts'
+import { startTryBrowser } from '../browser.ts'
 import { PR_TRY_PROMPT } from '../pr-body.ts'
 import { intentSection } from '../review.ts'
 import { dirtyPaths } from '../git.ts'
@@ -53,15 +54,26 @@ export async function tryChange({
   let session: Session | undefined
   let unfixed = ''
 
+  let browser: Awaited<ReturnType<typeof startTryBrowser>> | undefined
+
   try {
+    browser = await browserFor({
+      ui: plan.mode === 'ui',
+      command: turn.config.tryBrowser,
+      cwd,
+      tryDir,
+    })
+
     session = await agentEdits({
       ...turn,
       turn: 'try',
       tryDir,
+      browserUrl: browser?.url,
       prompt: `${intentSection({ intent })}\n${tryPrompt({
         mode: plan.mode,
         guidance: plan.guidance,
         notes: turn.config.tryNotes,
+        browserUrl: browser?.url,
         scratch: tryDir,
         unfixedFile,
         findingsFile: turn.file,
@@ -76,6 +88,7 @@ export async function tryChange({
       unfixed,
     })
   } finally {
+    browser?.stop()
     rmSync(
       tryDir,
       {
@@ -171,4 +184,24 @@ function readUnfixedTry({
   }
 
   return unfixed
+}
+
+async function browserFor({
+  ui,
+  command,
+  cwd,
+  tryDir,
+}: {
+  ui: boolean
+  command?: string
+  cwd: string
+  tryDir: string
+}) {
+  return ui && command
+    ? await startTryBrowser({
+      command,
+      cwd,
+      tryDir,
+    })
+    : undefined
 }

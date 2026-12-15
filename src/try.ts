@@ -121,6 +121,7 @@ export function tryPrompt({
   mode,
   guidance,
   notes,
+  browserUrl,
   scratch,
   unfixedFile,
   findingsFile,
@@ -128,6 +129,7 @@ export function tryPrompt({
   mode: TryMode
   guidance?: string
   notes?: string
+  browserUrl?: string
   scratch: string
   unfixedFile: string
   findingsFile: string
@@ -145,6 +147,9 @@ export function tryPrompt({
     `Fix bugs by editing existing repository files only. Keep every scratch file (scripts, inputs, screenshots, logs, browser profiles) in ${scratch}, outside the repository; deslop deletes that folder after this turn and ends the run red if the turn leaves new files in the repository.`,
     `Add what you tried and what you found to the end of ${findingsFile}, keeping what it already holds.`,
     `If something still fails and you could not fix it, describe it in ${unfixedFile}. Leave that file absent when everything you tried works.`,
+    browserUrl
+      ? `A headless browser is already running outside your sandbox. Do not launch one: connect to its Chrome DevTools Protocol endpoint ${browserUrl} (also in DESLOP_BROWSER_URL), for example Playwright's chromium.connectOverCDP. Close the pages you open; deslop stops the browser after this turn.`
+      : '',
     notes ? `How to run this repository (tryNotes from deslop.config.json):\n${notes}` : '',
     guidance
       ? `How to try this, from the intent:\n${guidance}`
