@@ -8,6 +8,6 @@ try {
     "'",
     "'\\''",
   )}'`).join(' ')
-  console.error(`Migration failed: ${error.message}. Dependency may already be upgraded; correct the problem and rerun ${retry}`)
+  process.stderr.write(`Migration failed: ${error.message}. Dependency may already be upgraded; correct the problem and rerun ${retry}\n`)
   process.exitCode = 1
 }

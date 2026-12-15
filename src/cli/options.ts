@@ -84,13 +84,8 @@ export function parseOptions({ argv }: { argv: string[] }) {
   const positionals: string[] = []
 
   while (args.length) {
-    if (command === 'upgrade' && args[0] === '--check' && !options.upgradeCheck) {
-      options.upgradeCheck = true
-      args.shift()
-      continue
-    }
-
     consumeOption({
+      command,
       args,
       options,
       positionals,
@@ -105,15 +100,23 @@ export function parseOptions({ argv }: { argv: string[] }) {
 }
 
 function consumeOption({
+  command,
   args,
   options,
   positionals,
 }: {
+  command: string
   args: string[]
   options: CliOptions
   positionals: string[]
 }) {
   const flag = args.shift()
+
+  if (command === 'upgrade' && flag === '--check' && !options.upgradeCheck) {
+    options.upgradeCheck = true
+
+    return
+  }
 
   if (!flag.startsWith('--')) {
     positionals.push(flag)
