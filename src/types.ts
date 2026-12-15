@@ -200,6 +200,7 @@ export type RunData = {
   }
   workflowEdits?: string[]
   unstableCommands?: string[]
+  upgradeWarning?: string
   remoteWarning?: string
   published?: boolean
   publicationError?: string

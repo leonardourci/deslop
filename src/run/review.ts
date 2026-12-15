@@ -60,6 +60,7 @@ export async function reviewRun({
   override,
   step,
   claimed,
+  releaseWarning,
 }: {
   places: Places
   options: RunOptions
@@ -72,6 +73,7 @@ export async function reviewRun({
   intent?: string
   override: ReturnType<typeof tryOverride>
   step: ({ name }: { name: string }) => void
+  releaseWarning: () => string | undefined
   claimed: ({ record }: { record: string }) => void
 }) {
   const cwd = places.root
@@ -128,14 +130,18 @@ export async function reviewRun({
     }
   }
 
-  const save = () => writeFileSync(
-    file,
-    `${JSON.stringify(
-      data,
-      null,
-      JSON_INDENT,
-    )}\n`,
-  )
+  const save = () => {
+    data.upgradeWarning = releaseWarning()
+    writeFileSync(
+      file,
+      `${JSON.stringify(
+        data,
+        null,
+        JSON_INDENT,
+      )}\n`,
+    )
+  }
+
   context.pushedHead = initialHead
 
   try {
