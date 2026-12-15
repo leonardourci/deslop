@@ -4,6 +4,7 @@ import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { writeCheckWrapper } from '../../helpers/write-check-wrapper.ts'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 
 test(
@@ -78,6 +79,14 @@ test(
       ),
       'dir',
     )
+    writeCheckWrapper({
+      path: join(
+        f.home,
+        '.othrys',
+        'runtime',
+        'heavy-run',
+      ),
+    })
     delete f.config.fallbackLint
     f.config.checkFixAttempts = 0
     f.configure()

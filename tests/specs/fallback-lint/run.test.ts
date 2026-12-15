@@ -12,6 +12,16 @@ test(
   'a repo without lint gets the shipped ESLint on changed files',
   t => {
     const f = lintFixture({ t: t })
+    const wrapper = join(
+      f.home,
+      'lint-wrapper',
+    )
+    f.env.DESLOP_CHECK_WRAPPER = wrapper
+    writeFileSync(
+      wrapper,
+      '#!/bin/sh\nshift 2\necho "wrapper admitted check"\nexec "$@"\n',
+      { mode: 0o755 },
+    )
     writeFileSync(
       join(
         f.root,
@@ -32,6 +42,13 @@ test(
       1,
     )
     const check = lintCheck({ f: f })
+    assert.match(
+      readFileSync(
+        check.log,
+        'utf8',
+      ),
+      /^wrapper admitted check$/m,
+    )
     assert.equal(
       check.ok,
       false,
