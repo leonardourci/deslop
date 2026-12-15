@@ -36,6 +36,12 @@ for (const scenario of [
     warns: false,
   },
   {
+    name: 'HTTP failure',
+    mode: 'http-error',
+    tag: 'v99.0.0',
+    warns: false,
+  },
+  {
     name: 'invalid response',
     mode: 'invalid',
     warns: false,
@@ -75,7 +81,7 @@ for (const scenario of [
     } else {
       assert.doesNotMatch(
         result.stdout + result.stderr,
-        /is available|offline|nonsense/,
+        /is available|offline|nonsense|HTTP 503/,
       )
     }
 

@@ -81,17 +81,15 @@ export function parseOptions({ argv }: { argv: string[] }) {
   const command = args[0] && !args[0].startsWith('-') ? args.shift() : 'run'
   const options: CliOptions = {}
 
-  if (command === 'upgrade' && args.includes('--check')) {
-    options.upgradeCheck = true
-    args.splice(
-      args.indexOf('--check'),
-      1,
-    )
-  }
-
   const positionals: string[] = []
 
   while (args.length) {
+    if (command === 'upgrade' && args[0] === '--check' && !options.upgradeCheck) {
+      options.upgradeCheck = true
+      args.shift()
+      continue
+    }
+
     consumeOption({
       args,
       options,

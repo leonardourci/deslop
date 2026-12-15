@@ -2,4 +2,4 @@
 "deslop": minor
 ---
 
-Warn when a newer release is available and add deslop upgrade to update the repo's dev dependency and run version migrations; use --check to compare versions without edits.
+Runs now warn when a newer deslop release is available. Use `deslop upgrade` to update the dev dependency and lockfile and run migrations, or `deslop upgrade --check` to compare versions without changing files.

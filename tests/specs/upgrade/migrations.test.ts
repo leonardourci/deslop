@@ -248,6 +248,12 @@ test('migration failures stop the upgrade and name how to retry without making a
   )
   const command = retry.stderr.match(/correct the problem and rerun (.+)/)?.[1]
   assert.ok(command, retry.stderr)
+  const resume = () => spawnSync(command, {
+    shell: true,
+    cwd: f.root,
+    env: f.env,
+    encoding: 'utf8',
+  })
   const file = join(
     f.root,
     'repo-config.json',
@@ -259,12 +265,35 @@ test('migration failures stop the upgrade and name how to retry without making a
       ready: true,
     }),
   )
-  const resumed = spawnSync(command, {
-    shell: true,
-    cwd: f.root,
-    env: f.env,
-    encoding: 'utf8',
-  })
+  const packageFile = join(
+    f.root,
+    'node_modules/deslop/package.json',
+  )
+  const installed = readFileSync(
+    packageFile,
+    'utf8',
+  )
+  writeFileSync(
+    packageFile,
+    JSON.stringify({
+      ...JSON.parse(installed),
+      version: '0.3.1',
+    }),
+  )
+  const stale = resume()
+  assert.notEqual(
+    stale.status,
+    0,
+  )
+  assert.match(
+    stale.stderr,
+    /Expected deslop 0\.4\.0 for migration, found 0\.3\.1/,
+  )
+  writeFileSync(
+    packageFile,
+    installed,
+  )
+  const resumed = resume()
   assert.equal(
     resumed.status,
     0,

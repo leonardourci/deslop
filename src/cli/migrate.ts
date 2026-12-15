@@ -1,5 +1,5 @@
 import { migrations, oldestVersion } from '../upgrade/migrations.ts'
-import { compareVersions } from '../upgrade/release.ts'
+import { compareVersions, installedVersion } from '../upgrade/release.ts'
 
 const PROCESS_ARGS_START = 2
 const [
@@ -9,6 +9,12 @@ const [
 ] = process.argv.slice(PROCESS_ARGS_START)
 
 async function migrate() {
+  const installed = installedVersion()
+
+  if (installed !== target) {
+    throw new Error(`Expected deslop ${target} for migration, found ${installed}.`)
+  }
+
   if (compareVersions({
     left: from,
     right: oldestVersion,

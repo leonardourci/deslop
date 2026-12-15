@@ -30,20 +30,28 @@ export function releaseFixture({
   )
   writeFileSync(mock, `
 import { writeFileSync } from 'node:fs'
+const mode = ${JSON.stringify(mode)}
+const timeout = AbortSignal.timeout
+if (mode === 'slow') AbortSignal.timeout = () => new AbortController().signal
 globalThis.fetch = async (url, options) => {
   writeFileSync(${JSON.stringify(join(
     f.home,
     'request.json',
   ))}, JSON.stringify({ url, headers: options.headers }))
-  if (${JSON.stringify(mode)} === 'slow') {
+  if (mode === 'slow') {
+    AbortSignal.timeout = timeout
     options.signal.addEventListener('abort', () => writeFileSync(${JSON.stringify(join(
       f.home,
       'aborted',
     ))}, 'yes'))
     return new Promise(() => {})
   }
-  if (${JSON.stringify(mode)} === 'failure') throw new Error('offline')
-  return { ok: true, json: async () => (${mode === 'invalid' ? '({ tag_name: "nonsense" })' : JSON.stringify({ tag_name: tag })}) }
+  if (mode === 'failure') throw new Error('offline')
+  return {
+    ok: mode !== 'http-error',
+    status: mode === 'http-error' ? 503 : 200,
+    json: async () => (${JSON.stringify({ tag_name: mode === 'invalid' ? 'nonsense' : tag })}),
+  }
 }
 `)
   f.env.NODE_OPTIONS = `--import=${pathToFileURL(mock).href}`

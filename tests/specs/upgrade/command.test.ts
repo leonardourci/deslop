@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { releaseFixture } from '../../helpers/release-fixture.ts'
@@ -150,6 +150,11 @@ for (const scenario of [
     message: /Cannot check the latest/,
   },
   {
+    name: 'an HTTP error with a valid release tag in the body',
+    mode: 'http-error',
+    message: /GitHub returned HTTP 503/,
+  },
+  {
     name: 'invalid tag',
     mode: 'invalid',
     message: /Cannot check the latest/,
@@ -163,6 +168,17 @@ for (const scenario of [
     name: 'an unsupported declared manager',
     declared: 'yarn@4.0.0',
     message: /Unsupported package manager: yarn@4/,
+  },
+  {
+    name: 'an unsupported lockfile alongside a pnpm lockfile',
+    manager: 'pnpm',
+    unsupportedLock: true,
+    message: /this repo uses another lockfile/,
+  },
+  {
+    name: 'a declared but uninstalled dependency',
+    uninstalled: true,
+    message: /deslop is missing from node_modules/,
   },
   {
     name: 'a missing dev dependency',
@@ -181,6 +197,24 @@ for (const scenario of [
       f,
       ...scenario,
     })
+
+    if (scenario.unsupportedLock) {
+      writeFileSync(
+        join(
+          f.root,
+          'yarn.lock',
+        ),
+        '',
+      )
+      f.commit()
+    }
+
+    if (scenario.uninstalled) {
+      unlinkSync(join(
+        f.root,
+        'node_modules/deslop/package.json',
+      ))
+    }
 
     if (scenario.missingDependency) {
       writeFileSync(

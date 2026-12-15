@@ -44,7 +44,7 @@ Do not use `npm update -g deslop`: it replaces this install with the unrelated `
 - `deslop status`: print the checkout's current or last run (status, step, id and run file), then read the current commit's git note. `--publish` publishes its GitHub commit status if that final commit is pushed.
 - `deslop stop`: stop the checkout's current run and wait for it to end. Its commands and agent are terminated, the checkout is released, its status becomes `stopped` and no proof is written. Edits the agent had not committed stay in the checkout and are listed in the record's `left`.
 - `deslop skill copy <name>`: copy a shipped skill to `.agents/skills/<name>/SKILL.md` so the repo can tweak it. It refuses when that file or the matching `.claude/skills/<name>/SKILL.md` already exists.
-- `deslop upgrade [--check]`: compare this repo's installed dev dependency with the latest public GitHub release; without `--check`, install the newer release tarball and run its version migrations. See [Upgrading](#upgrading).
+- `deslop upgrade [--check]`: install the latest release and run migrations, or use `--check` to compare versions. See [Upgrading](#upgrading).
 - `deslop shape`: print a small example of the run record and identify fields that may be long.
 
 The reviewer prompt opens with the intent: the `--intent` file, otherwise the open PR's description fetched through `gh`, capped at 32 KiB. With neither, the prompt says no intent was supplied, so every code smell counts as unasked. The run record's `intent.source` is `file`, `pr` or `none`.
@@ -247,7 +247,9 @@ The editor's tool restrictions do not sandbox verification commands or edited ex
 
 Runs check for a newer release in the background, silently giving up after two seconds. If the result is ready when a run ends, the summary and record's `upgradeWarning` name the new version and say `Run: deslop upgrade`. A slow or unavailable API never delays the summary.
 
-Run `deslop upgrade --check` to print current versus latest without edits. `deslop upgrade` updates the repository's deslop dev dependency and lockfile with `pnpm add -D <release tgz URL>` or `npm install --save-dev --allow-remote=root <release tgz URL>`. It honors npm/pnpm in `packageManager`, otherwise selects pnpm for `pnpm-lock.yaml` and defaults to npm. Other package managers are not supported. Already current installations are left alone; network failures stop with an error.
+Run `deslop upgrade --check` to print the installed and latest versions without editing files. If a newer release exists, `deslop upgrade` updates the dev dependency and lockfile with `pnpm add -D <release tgz URL>` or `npm install --save-dev --allow-remote=root <release tgz URL>`. Network failures stop the command with an error.
+
+The `packageManager` field takes precedence and must specify npm or pnpm. Without it, upgrade refuses Yarn and Bun lockfiles, selects pnpm for `pnpm-lock.yaml` and otherwise uses npm.
 
 The oldest supported starting version is **0.3.0**. Older versions are refused before installation. After the dependency changes, the newly installed release runs every migration in `(starting version, target version]`, sorted by version, and prints what each changed. No commit is made: review the dependency, lockfile and migration changes together. If a migration fails, correct the cause and use the retry command printed in the error; the installed dependency may already have changed.
 

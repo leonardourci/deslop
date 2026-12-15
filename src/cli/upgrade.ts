@@ -32,10 +32,19 @@ export async function upgrade({
     'deslop',
     'package.json',
   )
-  const readInstalledVersion = () => JSON.parse(readFileSync(
-    packageFile,
-    'utf8',
-  )).version as string
+  const readInstalledVersion = () => {
+    if (!existsSync(packageFile)) {
+      throw new DeslopError(
+        'UPGRADE',
+        'deslop is missing from node_modules. Install the repo dependencies before running deslop upgrade.',
+      )
+    }
+
+    return JSON.parse(readFileSync(
+      packageFile,
+      'utf8',
+    )).version as string
+  }
   const current = readInstalledVersion()
 
   if (compareVersions({
@@ -136,28 +145,22 @@ function packageManager({
     )
   }
 
-  if (existsSync(join(
-    root,
-    'pnpm-lock.yaml',
-  ))) {
-    return 'pnpm'
-  }
-
-  if (existsSync(join(
-    root,
+  if ([
     'yarn.lock',
-  )) || existsSync(join(
-    root,
     'bun.lock',
-  )) || existsSync(join(
-    root,
     'bun.lockb',
-  ))) {
+  ].some(file => existsSync(join(
+    root,
+    file,
+  )))) {
     throw new DeslopError(
       'UPGRADE',
       'deslop upgrade supports pnpm and npm; this repo uses another lockfile.',
     )
   }
 
-  return 'npm'
+  return existsSync(join(
+    root,
+    'pnpm-lock.yaml',
+  )) ? 'pnpm' : 'npm'
 }

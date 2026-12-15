@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 const RELEASE_URL = 'https://api.github.com/repos/leonardourci/deslop/releases/latest'
 const RELEASE_TIMEOUT_MS = 2000
 
-function installedVersion() {
+export function installedVersion() {
   return JSON.parse(readFileSync(
     new URL(
       '../../package.json',
