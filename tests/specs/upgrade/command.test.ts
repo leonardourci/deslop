@@ -6,11 +6,23 @@ import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { releaseFixture } from '../../helpers/release-fixture.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 
-for (const { manager, declared } of [
-  { manager: 'pnpm', declared: undefined },
-  { manager: 'npm', declared: undefined },
-  { manager: 'npm', declared: 'npm@11.0.0' },
-]) {
+for (const {
+  manager,
+  declared,
+} of [
+    {
+      manager: 'pnpm',
+      declared: undefined,
+    },
+    {
+      manager: 'npm',
+      declared: undefined,
+    },
+    {
+      manager: 'npm',
+      declared: 'npm@11.0.0',
+    },
+  ]) {
   test(`upgrade uses ${declared ?? manager} to change the dev dependency and lockfile without a commit`, t => {
     const f = createScratchRepo({ t })
     releaseFixture({

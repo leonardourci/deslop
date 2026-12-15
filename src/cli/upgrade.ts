@@ -32,6 +32,7 @@ export async function upgrade({
     'deslop',
     'package.json',
   )
+
   const readInstalledVersion = () => {
     if (!existsSync(packageFile)) {
       throw new DeslopError(
@@ -45,6 +46,7 @@ export async function upgrade({
       'utf8',
     )).version as string
   }
+
   const current = readInstalledVersion()
 
   if (compareVersions({

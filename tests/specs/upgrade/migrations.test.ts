@@ -247,7 +247,10 @@ test('migration failures stop the upgrade and name how to retry without making a
     },
   )
   const command = retry.stderr.match(/correct the problem and rerun (.+)/)?.[1]
-  assert.ok(command, retry.stderr)
+  assert.ok(
+    command,
+    retry.stderr,
+  )
   const resume = () => spawnSync(command, {
     shell: true,
     cwd: f.root,
