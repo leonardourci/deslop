@@ -3,6 +3,7 @@ import { DeslopError } from '../process.ts'
 import type { RunOptions } from '../types.ts'
 
 export type CliOptions = RunOptions & {
+  upgradeCheck?: boolean
   publish?: boolean
   help?: boolean
   version?: boolean
@@ -61,6 +62,7 @@ const allowed = {
     'machine',
   ],
   status: ['publish'],
+  upgrade: ['upgradeCheck'],
   stop: [],
   skill: [],
   shape: [],
@@ -78,10 +80,12 @@ export function parseOptions({ argv }: { argv: string[] }) {
     : [arg === '-h' ? '--help' : arg])
   const command = args[0] && !args[0].startsWith('-') ? args.shift() : 'run'
   const options: CliOptions = {}
+
   const positionals: string[] = []
 
   while (args.length) {
     consumeOption({
+      command,
       args,
       options,
       positionals,
@@ -96,15 +100,23 @@ export function parseOptions({ argv }: { argv: string[] }) {
 }
 
 function consumeOption({
+  command,
   args,
   options,
   positionals,
 }: {
+  command: string
   args: string[]
   options: CliOptions
   positionals: string[]
 }) {
   const flag = args.shift()
+
+  if (command === 'upgrade' && flag === '--check' && !options.upgradeCheck) {
+    options.upgradeCheck = true
+
+    return
+  }
 
   if (!flag.startsWith('--')) {
     positionals.push(flag)

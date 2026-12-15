@@ -66,6 +66,10 @@ export function printSummary({
     console.log(data.remoteWarning)
   }
 
+  if (data.upgradeWarning) {
+    console.log(data.upgradeWarning)
+  }
+
   console.log(`verdict: ${data.verdict}`)
 
   if (data.error?.code === 'AGENT_TIMEOUT') {

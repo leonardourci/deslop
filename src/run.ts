@@ -1,3 +1,4 @@
+import { backgroundRelease } from './upgrade/release.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -122,6 +123,31 @@ async function performRun({
   options: RunOptions
   id: string
 }) {
+  const release = backgroundRelease()
+
+  try {
+    return await performCheckedRun({
+      places,
+      options,
+      id,
+      release,
+    })
+  } finally {
+    release.stop()
+  }
+}
+
+async function performCheckedRun({
+  places,
+  options,
+  id,
+  release,
+}: {
+  places: Places
+  options: RunOptions
+  id: string
+  release: ReturnType<typeof backgroundRelease>
+}) {
   await cleanTree({ cwd: places.root })
   const info = await branchInfo({
     cwd: places.root,
@@ -206,6 +232,7 @@ async function performRun({
       id,
       dir,
       config,
+      releaseWarning: release.warning,
       settings,
       choices,
       info,

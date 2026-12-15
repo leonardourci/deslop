@@ -75,6 +75,10 @@ export function createScratchRepo({ t }: { t: TestContext }) {
     TMP: home,
     TEMP: home,
     DESLOP_TEST_STATE: stateFile,
+    NODE_OPTIONS: `--import=${new URL(
+      './disable-network.ts',
+      import.meta.url,
+    ).href}`,
   }
 
   if (process.env.SystemRoot) {

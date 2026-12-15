@@ -9,6 +9,7 @@ import { parseOptions, validateOptions } from './cli/options.ts'
 import { SHAPE } from './cli/shape.ts'
 import { init, copySkill } from './cli/init.ts'
 import { stop, status } from './cli/status.ts'
+import { upgrade } from './cli/upgrade.ts'
 import { detach } from './cli/detach.ts'
 
 let announce =
@@ -68,7 +69,7 @@ async function main({
 
   if (options.help) {
     console.log(
-      'deslop [run] [--fresh] [--re-review] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--config file | --command name=command [--check name]] [--no-pr-template] [--machine]\ndeslop status [--publish]\ndeslop stop\ndeslop skill copy <name>\ndeslop shape',
+      'deslop [run] [--fresh] [--re-review] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--config file | --command name=command [--check name]] [--no-pr-template] [--machine]\ndeslop status [--publish]\ndeslop stop\ndeslop skill copy <name>\ndeslop upgrade [--check]\ndeslop shape',
     )
     console.log(`\n${readFileSync(
       new URL(
@@ -101,6 +102,13 @@ async function main({
   }
 
   const places = await locations({ cwd })
+
+  if (command === 'upgrade') {
+    return await upgrade({
+      root: places.root,
+      check: options.upgradeCheck === true,
+    })
+  }
 
   if (options.paths) {
     options.paths = options.paths.map(path => {

@@ -123,3 +123,11 @@ CodeRabbit reviews are requested by Hydra after the owner enables the app. Autom
 incremental reviews are disabled. The assertive challenger checks bugs, tests and simpler code,
 using the three shipped skills and the repository contributor review skill. It excludes
 `package-lock.json`, keeps poems off and flags workflow changes, including unsafe privileged triggers.
+
+## Release checks and upgrades
+
+Each run starts a best-effort request to the public GitHub latest-release API alongside its work. The request has a two-second timeout, no retries and no authentication. Network, HTTP and parse failures are silent. Completion never waits for the request and cancels unfinished work. If a newer stable release is already known, the summary prints `deslop X.Y.Z is available (this repo runs A.B.C). Run: deslop upgrade` and the review record stores that line in `upgradeWarning`. Otherwise neither includes a warning.
+
+`deslop upgrade --check` prints the repository's installed deslop version and the latest release without changing files. `deslop upgrade` installs a newer release tarball as this repository's dev dependency using its package manager, updating the lockfile: `pnpm add -D <URL>` or `npm install --save-dev --allow-remote=root <URL>`. An explicit npm/pnpm `packageManager` field takes precedence; otherwise the pnpm lockfile selects pnpm, and npm is the fallback. Other declared managers or lockfiles are refused. There is no downgrade or reinstall when already current. Missing dev dependency, unavailable releases and invalid tags fail clearly before installation. Upgrade supports starting at 0.3.0 and refuses older versions.
+
+After installation, upgrade invokes the target release's migration runner with the starting and target versions. It runs migrations newer than the starting version through the target version, in ascending version order, and prints each migration's changes (or `no changes`). Migrations must be idempotent. The registry ships empty; releases that need migrations add a small script per release. A failed install runs no migrations; a failed migration stops with a retry command and leaves changes for review. Upgrade makes no commits.
