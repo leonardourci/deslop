@@ -367,16 +367,14 @@ async function verificationPass({
   }
 
   if (state.fixes >= (context.config.checkFixAttempts ?? DEFAULT_CHECK_FIX_ATTEMPTS)) {
-    if (!data.keptReview) {
-      await keepCheckedReview({
-        cleanPaths,
-        data,
-        cwd,
-        info,
-        ciHead: completedHead,
-        state,
-      })
-    }
+    await keepCheckedReview({
+      cleanPaths,
+      data,
+      cwd,
+      info,
+      ciHead: completedHead,
+      state,
+    })
     data.verdict = 'failed'
 
     return { data }
@@ -521,7 +519,7 @@ async function keepCheckedReview({
   ciHead: string
   state: VerificationState
 }) {
-  if (!cleanPaths) {
+  if (!cleanPaths && !data.keptReview) {
     data.keptReview = {
       patchId: await patchId({
         cwd,

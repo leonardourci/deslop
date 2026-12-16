@@ -333,7 +333,9 @@ export async function reusableReview({
 
   const red = latestCheckedRun?.record
 
-  if (!history.some(([commit]) => noted.has(commit)) && !red?.keptReview) {
+  const commits = history.map(([commit]) => commit).filter(commit => noted.has(commit))
+
+  if (!commits.length && !red?.keptReview) {
     return undefined
   }
 
@@ -347,34 +349,34 @@ export async function reusableReview({
     return undefined
   }
 
-  const candidates = new Map<string, {
+  type ReviewedCommit = {
+    reusedFrom: string
     patchId: string
     record: string
-  }>()
+  }
+  const candidates = new Map<string, ReviewedCommit | undefined>()
+  let index = 0
+  let matched: ReviewedCommit | undefined
 
-  for (const [commit] of history) {
-    if (!noted.has(commit)) {
-      continue
-    }
-
+  while (!matched && index < commits.length) {
+    const commit = commits[index]
     const note = await reusableCommit({
       cwd,
       commit,
     })
+    candidates.set(
+      commit,
+      note,
+    )
+    matched = note?.patchId === current ? note : undefined
+    index++
+  }
 
-    if (note?.patchId === current) {
-      return {
-        reusedFrom: commit,
-        record: note.record,
-        tried: true,
-      }
-    }
-
-    if (note) {
-      candidates.set(
-        commit,
-        note,
-      )
+  if (matched) {
+    return {
+      reusedFrom: matched.reusedFrom,
+      record: matched.record,
+      tried: true,
     }
   }
 
@@ -391,33 +393,37 @@ export async function reusableReview({
     candidates.set(
       red.head,
       {
+        reusedFrom: red.head,
         patchId: red.keptReview.patchId,
         record: latestCheckedRun.path,
       },
     )
   }
 
-  for (const [commit, ...parents] of history) {
-    const candidate = candidates.get(commit)
+  let crossedMerge = false
+  let position = 0
 
-    if (commit !== head && candidate?.patchId && candidate.patchId === await patchId({
+  while (!matched && !crossedMerge && position < history.length) {
+    const [
+      commit,
+      ...parents,
+    ] = history[position]
+    const candidate = candidates.get(commit)
+    const reviewedPatch = commit !== head && candidate?.patchId ? await patchId({
       cwd,
       base,
       head: commit,
-    })) {
-      return {
-        reusedFrom: commit,
-        record: candidate.record,
-        delta: true,
-      }
-    }
-
-    if (parents.length > 1) {
-      break
-    }
+    }) : undefined
+    matched = reviewedPatch && reviewedPatch === candidate?.patchId ? candidate : undefined
+    crossedMerge = parents.length > 1
+    position++
   }
 
-  return undefined
+  return matched && {
+    reusedFrom: matched.reusedFrom,
+    record: matched.record,
+    delta: true,
+  }
 }
 
 function assertReusableMarkerError({ error }: { error: Error & { code?: string } }) {
@@ -465,6 +471,7 @@ async function reusableCommit({
       typeof marker.patchId === 'string'
   ) {
     return {
+      reusedFrom: commit,
       patchId: marker.patchId,
       record: marker.run,
     }
