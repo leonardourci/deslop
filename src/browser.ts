@@ -35,17 +35,21 @@ function freePort() {
   })
 }
 
+function rethrowUnexpectedParseError({ error }: { error: unknown }) {
+  if (!(error instanceof SyntaxError)) {
+    throw error
+  }
+}
+
 function advertisesWebSocket({ body }: { body: string }) {
   let endpoint: unknown
 
   try {
     endpoint = JSON.parse(body)?.webSocketDebuggerUrl
   } catch (error) {
-    if (error instanceof SyntaxError) {
-      return false
-    }
+    rethrowUnexpectedParseError({ error })
 
-    throw error
+    return false
   }
 
   if (typeof endpoint !== 'string') {
