@@ -7,18 +7,6 @@ import { writeFakeBrowser } from '../../helpers/fake-browser.ts'
 import { running } from '../../helpers/is-process-running.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 
-function handleLookupError({ error }: { error: NodeJS.ErrnoException }) {
-  if (![
-    'ENOENT',
-    'ENOTDIR',
-    'EACCES',
-    'EPERM',
-    'ELOOP',
-  ].includes(error.code)) {
-    throw error
-  }
-}
-
 const realCodex = process.platform === 'darwin' && process.env.PATH?.split(delimiter)
   .map(path => resolve(
     path,
@@ -38,6 +26,18 @@ const realCodex = process.platform === 'darwin' && process.env.PATH?.split(delim
       return false
     }
   })
+
+function handleLookupError({ error }: { error: NodeJS.ErrnoException }) {
+  if (![
+    'ENOENT',
+    'ENOTDIR',
+    'EACCES',
+    'EPERM',
+    'ELOOP',
+  ].includes(error.code)) {
+    throw error
+  }
+}
 
 function assertBrowserStopped({ pidFile }: { pidFile: string }) {
   const pid = Number(readFileSync(
@@ -281,7 +281,7 @@ process.stdin.on('end', () => {
   const fetchPage = "fetch(process.env.DESLOP_BROWSER_URL + '/page').then(response => response.text()).then(console.log)";
   const result = cp.spawnSync(${JSON.stringify(realCodex)}, ['sandbox', ...profile, '--', process.execPath, '-e', fetchPage], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: ${JSON.stringify(process.env.PATH)}, CODEX_HOME: ${JSON.stringify(f.home)} },
+    env: { ...process.env, NODE_OPTIONS: '', PATH: ${JSON.stringify(process.env.PATH)}, CODEX_HOME: ${JSON.stringify(f.home)} },
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
