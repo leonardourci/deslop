@@ -178,6 +178,8 @@ async function resolveAnsweredQuestion({
 }) {
   if (kind === 'keep') {
     question.state = 'kept'
+  } else if (kind === 'applied') {
+    question.state = 'applied'
   } else if (kind === 'apply' && await applyPatch({
     cwd,
     patch: question.patch,

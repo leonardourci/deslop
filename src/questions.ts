@@ -38,6 +38,7 @@ const FIELDS = [
 ] as const
 const GUIDE = `<!-- Write your decision under Answer:, then run deslop answer.
      "keep it" keeps the code as it is. "apply" applies a saved patch.
+     "applied" says the fix is already in the branch. Text may follow either.
      Change [later] to [blocker] or back to retag. Only the owner answers a blocker. -->`
 
 export function findingsQuestions({ text }: { text: string }) {
@@ -265,8 +266,12 @@ export function answerKind({ question }: { question: Question }) {
     return undefined
   }
 
-  if (/^keep it$/i.test(question.answer)) {
+  if (/^keep it\b/i.test(question.answer)) {
     return 'keep'
+  }
+
+  if (/^applied\b/i.test(question.answer)) {
+    return 'applied'
   }
 
   if (question.patch && /^apply$/i.test(question.answer)) {
