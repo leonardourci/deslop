@@ -367,14 +367,16 @@ async function verificationPass({
   }
 
   if (state.fixes >= (context.config.checkFixAttempts ?? DEFAULT_CHECK_FIX_ATTEMPTS)) {
-    await keepCheckedReview({
-      cleanPaths,
-      data,
-      cwd,
-      info,
-      ciHead: completedHead,
-      state,
-    })
+    if (!data.keptReview) {
+      await keepCheckedReview({
+        cleanPaths,
+        data,
+        cwd,
+        info,
+        ciHead: completedHead,
+        state,
+      })
+    }
     data.verdict = 'failed'
 
     return { data }

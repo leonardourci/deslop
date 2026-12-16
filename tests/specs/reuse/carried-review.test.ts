@@ -172,6 +172,14 @@ test(
       f.load().calls.length,
       REVIEW_AND_REPAIR_CALLS,
     )
+    assert.match(
+      f.load().calls[1].prompt,
+      /diff --git a\/check\.cjs b\/check\.cjs/,
+    )
+    assert.doesNotMatch(
+      f.load().calls[1].prompt,
+      /covered this branch up to commit/,
+    )
   },
 )
 test(
@@ -209,6 +217,64 @@ test(
     assert.equal(
       f.load().calls.length,
       REVIEW_AND_REPAIR_CALLS,
+    )
+  },
+)
+test(
+  'a partial review cannot serve as the base for a later delta',
+  t => {
+    const f = createScratchRepo({ t: t })
+    writeFileSync(
+      join(
+        f.root,
+        'earlier.txt',
+      ),
+      'outside the partial review',
+    )
+    f.commit()
+    writeFileSync(
+      join(
+        f.root,
+        'later.txt',
+      ),
+      'partial review',
+    )
+    f.commit()
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+          '--base',
+          'HEAD~1',
+        ],
+      }),
+    })
+    writeFileSync(
+      join(
+        f.root,
+        'followup.txt',
+      ),
+      'another change',
+    )
+    f.commit()
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    assert.equal(
+      f.load().calls.length,
+      REVIEW_AND_REPAIR_CALLS,
+    )
+    assert.match(
+      f.load().calls[1].prompt,
+      /diff --git a\/earlier\.txt b\/earlier\.txt/,
     )
   },
 )
@@ -498,6 +564,13 @@ test(
     writeFileSync(
       join(
         f.root,
+        'earlier.txt',
+      ),
+      'already reviewed',
+    )
+    writeFileSync(
+      join(
+        f.root,
         'work.txt',
       ),
       'bad',
@@ -534,15 +607,18 @@ test(
       'later',
     )
     f.commit()
-    passed({
-      result: f.call({
-        args: [
-          'run',
-          '--reviewer',
-          'fixture',
-        ],
-      }),
+    const rerun = f.call({
+      args: [
+        'run',
+        '--reviewer',
+        'fixture',
+      ],
     })
+    passed({ result: rerun })
+    assert.match(
+      rerun.stdout,
+      new RegExp(`review: only changes since ${reviewed}`),
+    )
     const calls = f.load().calls
     assert.equal(
       calls.length,
@@ -554,7 +630,15 @@ test(
     )
     assert.match(
       calls[1].prompt,
-      /later\.txt/,
+      /diff --git a\/later\.txt b\/later\.txt/,
+    )
+    assert.match(
+      calls[1].prompt,
+      /diff --git a\/work\.txt b\/work\.txt/,
+    )
+    assert.doesNotMatch(
+      calls[1].prompt,
+      /diff --git a\/earlier\.txt/,
     )
     assert.equal(
       f.runs().at(-1).review.reusedFrom,
@@ -563,6 +647,41 @@ test(
     assert.equal(
       f.runs().at(-1).review.delta,
       true,
+    )
+    const passedHead = f.git({
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    writeFileSync(
+      join(
+        f.root,
+        'after-pass.txt',
+      ),
+      'new change',
+    )
+    f.commit()
+    const afterPass = f.call({
+      args: [
+        'run',
+        '--reviewer',
+        'fixture',
+      ],
+    })
+    passed({ result: afterPass })
+    assert.match(
+      afterPass.stdout,
+      new RegExp(`review: only changes since ${passedHead}`),
+    )
+    const prompt = f.load().calls.at(-1).prompt
+    assert.match(
+      prompt,
+      /diff --git a\/after-pass\.txt/,
+    )
+    assert.doesNotMatch(
+      prompt,
+      /diff --git a\/later\.txt/,
     )
   },
 )

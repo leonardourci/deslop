@@ -316,20 +316,24 @@ export async function reusableReview({
       .map(line => line.split(' ')[1])
       .filter(Boolean),
   )
-  const commits = (await git({
+  const history = (await git({
     cwd,
     args: [
       'rev-list',
+      '--topo-order',
+      '--parents',
       `${base}..${head}`,
     ],
   }))
     .split('\n')
-    .filter(commit => noted.has(commit))
+    .map(line => line.split(' '))
   const latestCheckedRun = branchRecords({ folder })
     .filter(({ record }) => record.keptReview || record.checks?.length)
     .at(-1)
 
-  if (!commits.length && !latestCheckedRun?.record.keptReview) {
+  const red = latestCheckedRun?.record
+
+  if (!history.some(([commit]) => noted.has(commit)) && !red?.keptReview) {
     return undefined
   }
 
@@ -343,130 +347,77 @@ export async function reusableReview({
     return undefined
   }
 
-  let matched: {
-    reusedFrom: string
+  const candidates = new Map<string, {
+    patchId: string
     record: string
-    tried: boolean
-  } | undefined
-  let index = 0
+  }>()
 
-  while (!matched && index < commits.length) {
-    matched = await reusableCommit({
+  for (const [commit] of history) {
+    if (!noted.has(commit)) {
+      continue
+    }
+
+    const note = await reusableCommit({
       cwd,
-      commit: commits[index],
-      current,
+      commit,
     })
-    index++
-  }
 
-  if (matched) {
-    return matched
-  }
+    if (note?.patchId === current) {
+      return {
+        reusedFrom: commit,
+        record: note.record,
+        tried: true,
+      }
+    }
 
-  if (latestCheckedRun?.record.keptReview?.patchId === current) {
-    return {
-      reusedFrom: latestCheckedRun.record.head,
-      record: latestCheckedRun.path,
-      red: true,
-      tried: latestCheckedRun.record.keptReview.tried,
+    if (note) {
+      candidates.set(
+        commit,
+        note,
+      )
     }
   }
 
-  return await deltaReview({
-    cwd,
-    head,
-    commits,
-    latestCheckedRun,
-  })
-}
-
-async function deltaReview({
-  cwd,
-  head,
-  commits,
-  latestCheckedRun,
-}: {
-  cwd: string
-  head: string
-  commits: string[]
-  latestCheckedRun?: ReturnType<typeof branchRecords>[number]
-}) {
-  const red = latestCheckedRun?.record
-  const reviewed: {
-    commit: string
-    record?: string
-  }[] = commits.map(commit => ({ commit }))
-
-  if (red?.verdict === 'failed' && red.mode === 'run' && red.checks?.length) {
-    reviewed.push({
-      commit: red.head,
+  if (red?.keptReview?.patchId === current) {
+    return {
+      reusedFrom: red.head,
       record: latestCheckedRun.path,
-    })
+      red: true,
+      tried: red.keptReview.tried,
+    }
   }
 
-  const found = (await Promise.all(reviewed.map(async candidate => ({
-    ...candidate,
-    count: await commitsSince({
+  if (red?.verdict === 'failed' && red.keptReview) {
+    candidates.set(
+      red.head,
+      {
+        patchId: red.keptReview.patchId,
+        record: latestCheckedRun.path,
+      },
+    )
+  }
+
+  for (const [commit, ...parents] of history) {
+    const candidate = candidates.get(commit)
+
+    if (commit !== head && candidate?.patchId && candidate.patchId === await patchId({
       cwd,
-      commit: candidate.commit,
-      head,
-    }),
-    proven: candidate.record
-      ? { record: candidate.record }
-      : await reusableCommit({
-        cwd,
-        commit: candidate.commit,
-      }),
-  }))))
-    .filter(candidate => candidate.count && candidate.proven)
-    .sort((
-      left,
-      right,
-    ) => left.count - right.count)[0]
+      base,
+      head: commit,
+    })) {
+      return {
+        reusedFrom: commit,
+        record: candidate.record,
+        delta: true,
+      }
+    }
 
-  return found && {
-    reusedFrom: found.commit,
-    record: found.proven.record,
-    delta: true,
+    if (parents.length > 1) {
+      break
+    }
   }
-}
 
-async function commitsSince({
-  cwd,
-  commit,
-  head,
-}: {
-  cwd: string
-  commit: string
-  head: string
-}) {
-  const ancestor = await optionalGit({
-    cwd,
-    args: [
-      'merge-base',
-      '--is-ancestor',
-      commit,
-      head,
-    ],
-  })
-  const merges = ancestor === undefined || await git({
-    cwd,
-    args: [
-      'rev-list',
-      '--merges',
-      '--max-count=1',
-      `${commit}..${head}`,
-    ],
-  })
-
-  return merges ? 0 : Number(await git({
-    cwd,
-    args: [
-      'rev-list',
-      '--count',
-      `${commit}..${head}`,
-    ],
-  }))
+  return undefined
 }
 
 function assertReusableMarkerError({ error }: { error: Error & { code?: string } }) {
@@ -478,11 +429,9 @@ function assertReusableMarkerError({ error }: { error: Error & { code?: string }
 async function reusableCommit({
   cwd,
   commit,
-  current,
 }: {
   cwd: string
   commit: string
-  current?: string
 }) {
   let marker
 
@@ -513,12 +462,11 @@ async function reusableCommit({
       Array.isArray(marker.checks) &&
       marker.checks.every(check => check?.ok === true) &&
       typeof marker.run === 'string' &&
-      (current === undefined || marker.patchId === current)
+      typeof marker.patchId === 'string'
   ) {
     return {
-      reusedFrom: commit,
+      patchId: marker.patchId,
       record: marker.run,
-      tried: true,
     }
   }
 
