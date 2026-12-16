@@ -131,6 +131,7 @@ export async function applyAnswers({
       /:\d+(?:-\d+)?$/,
       '',
     ))
+
     if (kind === 'apply' && await applyPatch({
       cwd,
       patch: question.patch,
