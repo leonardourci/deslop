@@ -173,6 +173,7 @@ export type RunData = {
   review?: {
     reusedFrom: string
     record?: string
+    delta?: boolean
   }
   keptReview?: {
     patchId: string
