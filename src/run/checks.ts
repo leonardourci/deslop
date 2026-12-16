@@ -19,7 +19,7 @@ import { branchTarget } from './records.ts'
 import { cleanTree, commitEdits } from './git.ts'
 import type { ReviewContext } from './review.ts'
 
-const DEFAULT_CHECK_FIX_ATTEMPTS = 3
+export const DEFAULT_CHECK_FIX_ATTEMPTS = 3
 
 type VerificationContext = ReviewContext & {
   originallyPushed: boolean

@@ -2,4 +2,4 @@
 "deslop": patch
 ---
 
-A run now gets three check-fix attempts by default (`checkFixAttempts`, was 1), so a fix that breaks lint itself is repaired in the same run and the head deslop leaves is the one that passed.
+Deslop now allows up to three attempts to fix failing checks per run, up from one. If a fix breaks lint, Deslop can try again in the same run. Existing configs that set `checkFixAttempts` keep their limit.

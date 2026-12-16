@@ -9,6 +9,7 @@ const PADDING_LINE_COUNT = 25
 const REVIEW_AND_REPAIR_CALLS = 2
 const FAILURE_EXCERPT_LINES = 20
 const REVIEW_WITH_TWO_FOLLOWUPS = 3
+const REVIEW_WITH_THREE_REPAIRS = 4
 
 const finding = 'work.txt:1 had bad content; fixed\n'
 
@@ -414,21 +415,15 @@ test(
   },
 )
 test(
-  'a check fix that breaks a check itself is repaired within the same run',
+  'the third check repair can pass in the same run by default',
   t => {
     const f = createScratchRepo({ t: t })
-    writeFileSync(
-      join(
-        f.root,
-        'work.txt',
-      ),
-      'bad',
-    )
     f.commit()
     const s = f.load()
     s.actions = [
-      {},
+      { edit: 'bad' },
       { edit: 'still bad' },
+      { edit: 'also bad' },
       { edit: 'good' },
     ]
     f.save({ value: s })
@@ -443,11 +438,12 @@ test(
     })
     assert.equal(
       f.load().calls.length,
-      REVIEW_WITH_TWO_FOLLOWUPS,
+      REVIEW_WITH_THREE_REPAIRS,
     )
     assert.equal(
       f.runs()[0].verdict,
       'passed',
     )
+    passed({ result: f.call({ args: ['status'] }) })
   },
 )

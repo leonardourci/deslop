@@ -5,6 +5,7 @@ import { DeslopError } from '../process.ts'
 
 import { initAnswers } from '../prompt.ts'
 import { DEFAULT_SKILLS, canonicalSkill } from '../instructions.ts'
+import { DEFAULT_CHECK_FIX_ATTEMPTS } from '../run/checks.ts'
 import type { Places } from '../types.ts'
 import type { CliOptions } from './options.ts'
 import { prTemplates, mergePrSections } from './templates.ts'
@@ -87,7 +88,7 @@ export async function init({
           checks: options.check ?? [],
         },
       ],
-      checkFixAttempts: 3,
+      checkFixAttempts: DEFAULT_CHECK_FIX_ATTEMPTS,
     }
   validateConfig({
     config,
