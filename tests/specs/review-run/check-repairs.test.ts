@@ -418,6 +418,13 @@ test(
   'the third check repair can pass in the same run by default',
   t => {
     const f = createScratchRepo({ t: t })
+    writeFileSync(
+      join(
+        f.root,
+        'work.txt',
+      ),
+      'start',
+    )
     f.commit()
     const s = f.load()
     s.actions = [
