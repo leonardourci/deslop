@@ -87,7 +87,7 @@ export async function init({
           checks: options.check ?? [],
         },
       ],
-      checkFixAttempts: 1,
+      checkFixAttempts: 3,
     }
   validateConfig({
     config,

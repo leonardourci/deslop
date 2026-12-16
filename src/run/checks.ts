@@ -19,6 +19,8 @@ import { branchTarget } from './records.ts'
 import { cleanTree, commitEdits } from './git.ts'
 import type { ReviewContext } from './review.ts'
 
+const DEFAULT_CHECK_FIX_ATTEMPTS = 3
+
 type VerificationContext = ReviewContext & {
   originallyPushed: boolean
   cleanPaths?: string[]
@@ -364,7 +366,7 @@ async function verificationPass({
     )
   }
 
-  if (state.fixes >= (context.config.checkFixAttempts ?? 1)) {
+  if (state.fixes >= (context.config.checkFixAttempts ?? DEFAULT_CHECK_FIX_ATTEMPTS)) {
     data.verdict = 'failed'
 
     return { data }
