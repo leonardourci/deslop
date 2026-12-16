@@ -109,7 +109,7 @@ export async function startTryBrowser({
     'close',
   )
 
-  const handleStopError = (error: NodeJS.ErrnoException) => {
+  const handleStopError = ({ error }: { error: NodeJS.ErrnoException }) => {
     if (error.code === 'ESRCH') {
       return
     }
@@ -128,7 +128,7 @@ export async function startTryBrowser({
         'SIGKILL',
       )
     } catch (error) {
-      handleStopError(error)
+      handleStopError({ error })
     }
 
     await closed

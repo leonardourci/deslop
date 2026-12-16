@@ -1,14 +1,26 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { writeFakeBrowser } from '../../helpers/fake-browser.ts'
 import { running } from '../../helpers/is-process-running.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 
+function handleLookupError({ error }: { error: NodeJS.ErrnoException }) {
+  if (![
+    'ENOENT',
+    'ENOTDIR',
+    'EACCES',
+    'EPERM',
+    'ELOOP',
+  ].includes(error.code)) {
+    throw error
+  }
+}
+
 const realCodex = process.platform === 'darwin' && process.env.PATH?.split(delimiter)
-  .map(path => join(
+  .map(path => resolve(
     path,
     'codex',
   ))
@@ -21,17 +33,9 @@ const realCodex = process.platform === 'darwin' && process.env.PATH?.split(delim
 
       return statSync(path).isFile()
     } catch (error) {
-      if ([
-        'ENOENT',
-        'ENOTDIR',
-        'EACCES',
-        'EPERM',
-        'ELOOP',
-      ].includes(error.code)) {
-        return false
-      }
+      handleLookupError({ error })
 
-      throw error
+      return false
     }
   })
 
@@ -271,15 +275,19 @@ const args = process.argv.slice(2);
 process.stdin.resume();
 process.stdin.on('end', () => {
   console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
-  const url = process.env.DESLOP_BROWSER_URL;
-  if (!url) return;
+  if (!process.env.DESLOP_TRY_DIR) return;
+  if (!process.env.DESLOP_BROWSER_URL) throw new Error('Missing DESLOP_BROWSER_URL in the UI try turn');
   const profile = args.flatMap((arg, index) => args[index - 1] === '-c' && /^(default_permissions|permissions\\.)/.test(arg) ? ['-c', arg] : []);
   const fetchPage = "fetch(process.env.DESLOP_BROWSER_URL + '/page').then(response => response.text()).then(console.log)";
-  const page = cp.execFileSync(${JSON.stringify(realCodex)}, ['sandbox', ...profile, '--', process.execPath, '-e', fetchPage], {
+  const result = cp.spawnSync(${JSON.stringify(realCodex)}, ['sandbox', ...profile, '--', process.execPath, '-e', fetchPage], {
     encoding: 'utf8',
-    env: { ...process.env, CODEX_HOME: ${JSON.stringify(f.home)} },
+    env: { ...process.env, PATH: ${JSON.stringify(process.env.PATH)}, CODEX_HOME: ${JSON.stringify(f.home)} },
   });
-  fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'sandboxed page: ' + page.trim() + '\\n');
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error('codex sandbox failed (' + (result.signal ?? result.status) + '): ' + result.stderr + result.stdout);
+  }
+  fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'sandboxed page: ' + result.stdout.trim() + '\\n');
 });
 `,
       { mode: 0o755 },
