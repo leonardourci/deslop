@@ -9,6 +9,7 @@ const PADDING_LINE_COUNT = 25
 const REVIEW_AND_REPAIR_CALLS = 2
 const FAILURE_EXCERPT_LINES = 20
 const REVIEW_WITH_TWO_FOLLOWUPS = 3
+const REVIEW_WITH_THREE_REPAIRS = 4
 
 const finding = 'work.txt:1 had bad content; fixed\n'
 
@@ -413,3 +414,72 @@ test(
     passed({ result: f.call({ args: ['status'] }) })
   },
 )
+
+for (const scenario of [
+  {
+    name: 'the third check repair can pass in the same run by default',
+    thirdRepair: 'good',
+    verdict: 'passed',
+  },
+  {
+    name: 'three failed repairs exhaust the default limit without leaving proof',
+    thirdRepair: 'last failed repair',
+    verdict: 'failed',
+  },
+]) {
+  test(
+    scenario.name,
+    t => {
+      const f = createScratchRepo({ t: t })
+      writeFileSync(
+        join(
+          f.root,
+          'work.txt',
+        ),
+        'start',
+      )
+      f.commit()
+      const state = f.load()
+      state.actions = [
+        { edit: 'bad' },
+        { edit: 'still bad' },
+        { edit: 'also bad' },
+        { edit: scenario.thirdRepair },
+        { edit: 'good' },
+      ]
+      f.save({ value: state })
+      const result = f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      })
+      const status = f.call({ args: ['status'] })
+
+      if (scenario.verdict === 'passed') {
+        passed({ result })
+        passed({ result: status })
+      } else {
+        assert.equal(
+          result.status,
+          1,
+          result.stdout + result.stderr,
+        )
+        assert.equal(
+          status.status,
+          1,
+        )
+      }
+
+      assert.equal(
+        f.load().calls.length,
+        REVIEW_WITH_THREE_REPAIRS,
+      )
+      assert.equal(
+        f.runs()[0].verdict,
+        scenario.verdict,
+      )
+    },
+  )
+}
