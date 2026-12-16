@@ -33,7 +33,6 @@
       ]
     }
   ],
-  "checkFixAttempts": 1,
   "facts": {
     "tools": [
       "src/cli.ts",
