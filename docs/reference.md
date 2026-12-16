@@ -74,7 +74,7 @@ On macOS, the Codex sandbox blocks the Mach port registration that Chromium, Fir
 
 Keep the command in the foreground and serve the Chrome DevTools Protocol on `127.0.0.1:$DESLOP_BROWSER_PORT`. Use a fresh profile under `DESLOP_TRY_DIR` to keep your usual browser session separate. Add `--use-mock-keychain --password-store=basic` so Chromium does not ask for your macOS Keychain password on every run. The agent can use the browser to access files and network resources available to the browser outside the sandbox. Deslop gives the agent the endpoint in `DESLOP_BROWSER_URL` and stops the browser after the turn.
 
-Keep the browser headless. A headed Chrome hands `mailto:`, `tel:` and other non-web links to the operating system, so a click on one opens Mail or another desktop app on your machine. Headless Chrome does not. Deslop also tells the agent in the `ui` try prompt never to click or open a link whose scheme is not `http` or `https`, and to read its `href` instead.
+Keep the browser headless. A headed Chrome hands `mailto:`, `tel:` and other non-web links to the operating system, so a click on one opens Mail or another desktop app on your machine. Headless Chrome does not. The `ui` try prompt also tells the agent never to click, open or navigate to a link whose scheme is not `http` or `https`, and to read its `href` instead.
 
 With several kinds selected, the highest mode applies. The first `Try: none`, `Try: code` or `Try: ui` line outside HTML comments overrides that default, wherever it appears in the PR body. Use "How to try it" for steps and inputs. An invalid `Try:` value in that section stops the run with a usage error.
 
