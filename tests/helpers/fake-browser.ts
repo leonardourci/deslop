@@ -12,7 +12,7 @@ export function writeFakeBrowser({ home }: { home: string }) {
 const fs = require('node:fs');
 fs.writeFileSync(process.argv[2], String(process.pid));
 fs.writeFileSync(process.argv[2] + '.dir', process.env.DESLOP_TRY_DIR);
-let starting = true;
+let versionRequests = 0;
 let ready = false;
 http.createServer((request, response) => {
   if (request.url === '/json/version') {
@@ -20,13 +20,20 @@ http.createServer((request, response) => {
       response.end('<h1>not a debugger</h1>');
       return;
     }
-    if (starting || process.argv.includes('--never-ready')) {
-      starting = false;
+    versionRequests += 1;
+    if (versionRequests === 1 || process.argv.includes('--never-ready')) {
       response.writeHead(503).end();
       return;
     }
+    if (versionRequests === 2) {
+      response.end('{"webSocketDebuggerUrl":"http://127.0.0.1/"}');
+      return;
+    }
     ready = true;
-    response.end('{"Browser":"fake","webSocketDebuggerUrl":"ws://127.0.0.1/devtools/browser/fake"}');
+    response.end(JSON.stringify({
+      Browser: 'fake',
+      webSocketDebuggerUrl: 'ws://' + request.headers.host + '/devtools/browser/fake',
+    }));
     return;
   }
   if (!ready || request.url !== '/page') {

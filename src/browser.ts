@@ -36,11 +36,25 @@ function freePort() {
 }
 
 function advertisesWebSocket({ body }: { body: string }) {
+  let endpoint: unknown
+
   try {
-    return typeof JSON.parse(body).webSocketDebuggerUrl === 'string'
-  } catch {
+    endpoint = JSON.parse(body)?.webSocketDebuggerUrl
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return false
+    }
+
+    throw error
+  }
+
+  if (typeof endpoint !== 'string') {
     return false
   }
+
+  const url = URL.parse(endpoint)
+
+  return (url?.protocol === 'ws:' || url?.protocol === 'wss:') && !url.hash
 }
 
 function answers({
@@ -148,7 +162,7 @@ export async function startTryBrowser({
     )
   }
 
-  const stop = async () => {
+  const killGroup = () => {
     try {
       process.kill(
         -child.pid,
@@ -156,6 +170,12 @@ export async function startTryBrowser({
       )
     } catch (error) {
       handleStopError({ error })
+    }
+  }
+
+  const stop = async () => {
+    try {
+      killGroup()
     } finally {
       release()
     }
@@ -165,12 +185,9 @@ export async function startTryBrowser({
 
   const killOnSignal = () => {
     try {
-      process.kill(
-        -child.pid,
-        'SIGKILL',
-      )
-    } catch {
-      // KEEP: The group is already gone.
+      killGroup()
+    } catch (error) {
+      process.emitWarning(error)
     }
   }
 
