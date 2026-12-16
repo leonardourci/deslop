@@ -381,6 +381,69 @@ test(
   },
 )
 test(
+  'a blocker answered "keep it" with a reason, or "applied", closes without a code change and clears the status',
+  t => {
+    for (const [
+      text,
+      state,
+    ] of [
+        [
+          'keep it. The condition no longer holds.',
+          'kept',
+        ],
+        [
+          'applied. Option B is in a later commit.',
+          'applied',
+        ],
+      ]) {
+      const f = createScratchRepo({ t: t })
+      const s = f.load()
+      s.actions = [
+        { findings: 'Question [blocker] check.cjs:1: Print the failing value too?\n' },
+        {},
+      ]
+      f.save({ value: s })
+      asked({
+        result: f.call({
+          args: [
+            'run',
+            '--reviewer',
+            'fixture',
+          ],
+        }),
+      })
+      answer({
+        f: f,
+        number: 1,
+        text: text,
+      })
+      passed({
+        result: f.call({
+          args: [
+            'answer',
+            '--reviewer',
+            'fixture',
+          ],
+        }),
+      })
+      assert.match(
+        readFileSync(
+          f.questions(),
+          'utf8',
+        ),
+        new RegExp(
+          `^## Q1 \\[blocker\\] ${state}$`,
+          'm',
+        ),
+      )
+      assert.equal(
+        f.call({ args: ['status'] }).status,
+        0,
+      )
+    }
+  },
+)
+test(
   'answers right after a red run verify the exact head and write proof only when it passes',
   t => {
     const f = createScratchRepo({ t: t })
