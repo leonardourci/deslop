@@ -1,9 +1,12 @@
 import { test } from 'node:test'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { writeFakeBrowser } from '../../helpers/fake-browser.ts'
+import { until } from '../../helpers/watch-detached-run.ts'
 import { running } from '../../helpers/is-process-running.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 
@@ -218,38 +221,100 @@ for (const [
   )
 }
 
+for (const [
+  reason,
+  flag,
+] of [
+    [
+      'keeps returning 503',
+      '--never-ready',
+    ],
+    [
+      'answers 200 without a DevTools WebSocket',
+      '--html',
+    ],
+  ]) {
+  test(
+    `a browser that ${reason} is stopped before the reviewer can try the change`,
+    t => {
+      const {
+        f,
+        browser,
+      } = uiRepo({ t })
+      f.config.tryBrowser += ` ${flag}`
+      f.configure()
+      f.commit()
+      failed({
+        result: f.call({
+          args: [
+            'run',
+            '--reviewer',
+            'fixture',
+          ],
+        }),
+        code: 'TRY_BROWSER',
+      })
+      assert.equal(
+        f.load().calls.length,
+        1,
+      )
+      assertBrowserStopped(browser)
+      assert.equal(
+        existsSync(readFileSync(
+          `${browser.pidFile}.dir`,
+          'utf8',
+        )),
+        false,
+      )
+    },
+  )
+}
+
 test(
-  'a browser that keeps returning 503 is stopped before the reviewer can try the change',
-  t => {
+  'SIGTERM during a ui try turn stops the browser too',
+  { skip: process.platform === 'win32' },
+  async t => {
     const {
       f,
       browser,
     } = uiRepo({ t })
-    f.config.tryBrowser += ' --never-ready'
-    f.configure()
-    f.commit()
-    failed({
-      result: f.call({
-        args: [
-          'run',
-          '--reviewer',
-          'fixture',
-        ],
-      }),
-      code: 'TRY_BROWSER',
+    const gate = join(
+      f.home,
+      'gate',
+    )
+    const state = f.load()
+    state.actions = [
+      {},
+      { block: gate },
+    ]
+    f.save({ value: state })
+    const child = spawn(
+      process.execPath,
+      [
+        f.cli,
+        'run',
+        '--reviewer',
+        'fixture',
+      ],
+      {
+        cwd: f.root,
+        env: f.env,
+        stdio: 'ignore',
+      },
+    )
+    t.after(() => child.kill('SIGKILL'))
+    const exited = once(
+      child,
+      'exit',
+    )
+    await until({
+      directories: [f.home],
+      signal: t.signal,
+      condition: () => existsSync(`${gate}.ready`),
     })
-    assert.equal(
-      f.load().calls.length,
-      1,
-    )
+    child.kill('SIGTERM')
+    await exited
     assertBrowserStopped(browser)
-    assert.equal(
-      existsSync(readFileSync(
-        `${browser.pidFile}.dir`,
-        'utf8',
-      )),
-      false,
-    )
   },
 )
 

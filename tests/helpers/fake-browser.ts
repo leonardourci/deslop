@@ -16,13 +16,17 @@ let starting = true;
 let ready = false;
 http.createServer((request, response) => {
   if (request.url === '/json/version') {
+    if (process.argv.includes('--html')) {
+      response.end('<h1>not a debugger</h1>');
+      return;
+    }
     if (starting || process.argv.includes('--never-ready')) {
       starting = false;
       response.writeHead(503).end();
       return;
     }
     ready = true;
-    response.end('{"Browser":"fake"}');
+    response.end('{"Browser":"fake","webSocketDebuggerUrl":"ws://127.0.0.1/devtools/browser/fake"}');
     return;
   }
   if (!ready || request.url !== '/page') {

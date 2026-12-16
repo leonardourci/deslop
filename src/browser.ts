@@ -8,6 +8,11 @@ import { DeslopError } from './process.ts'
 const START_TIMEOUT_MS = 30_000
 const POLL_MS = 100
 const HTTP_OK = 200
+const STOP_SIGNALS = [
+  'SIGINT',
+  'SIGTERM',
+  'SIGHUP',
+] as const
 
 function freePort() {
   return new Promise<number>((
@@ -30,6 +35,14 @@ function freePort() {
   })
 }
 
+function advertisesWebSocket({ body }: { body: string }) {
+  try {
+    return typeof JSON.parse(body).webSocketDebuggerUrl === 'string'
+  } catch {
+    return false
+  }
+}
+
 function answers({
   port,
   signal,
@@ -47,8 +60,22 @@ function answers({
         timeout: 1000,
       },
       response => {
-        response.destroy()
-        resolve(response.statusCode === HTTP_OK)
+        let body = ''
+        response.setEncoding('utf8')
+        response.on(
+          'data',
+          chunk => {
+            body += chunk
+          },
+        )
+        response.once(
+          'end',
+          () => resolve(response.statusCode === HTTP_OK && advertisesWebSocket({ body })),
+        )
+        response.once(
+          'error',
+          () => resolve(false),
+        )
       },
     )
     request.once(
@@ -129,9 +156,38 @@ export async function startTryBrowser({
       )
     } catch (error) {
       handleStopError({ error })
+    } finally {
+      release()
     }
 
     await closed
+  }
+
+  const killOnSignal = () => {
+    try {
+      process.kill(
+        -child.pid,
+        'SIGKILL',
+      )
+    } catch {
+      // KEEP: The group is already gone.
+    }
+  }
+
+  for (const name of STOP_SIGNALS) {
+    process.on(
+      name,
+      killOnSignal,
+    )
+  }
+
+  const release = () => {
+    for (const name of STOP_SIGNALS) {
+      process.removeListener(
+        name,
+        killOnSignal,
+      )
+    }
   }
 
   const signal = AbortSignal.timeout(START_TIMEOUT_MS)
