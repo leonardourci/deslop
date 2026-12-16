@@ -406,7 +406,7 @@ export async function reusableReview({
   while (!matched && !crossedMerge && position < history.length) {
     const [
       commit,
-      ...parents,
+      ...parents
     ] = history[position]
     const candidate = candidates.get(commit)
     const reviewedPatch = commit !== head && candidate?.patchId ? await patchId({
