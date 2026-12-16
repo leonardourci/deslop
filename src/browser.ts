@@ -120,6 +120,7 @@ export async function startTryBrowser({
       `Could not stop tryBrowser: ${error.message}`,
     )
   }
+
   const stop = async () => {
     try {
       process.kill(
