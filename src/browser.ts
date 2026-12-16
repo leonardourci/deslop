@@ -47,7 +47,7 @@ function answers({
         timeout: 1000,
       },
       response => {
-        response.resume()
+        response.destroy()
         resolve(response.statusCode === HTTP_OK)
       },
     )

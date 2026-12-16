@@ -72,7 +72,7 @@ On macOS, the Codex sandbox blocks the Mach port registration that Chromium, Fir
 }
 ```
 
-Keep the command in the foreground and serve the Chrome DevTools Protocol on `127.0.0.1:$DESLOP_BROWSER_PORT`. Use a fresh profile under `DESLOP_TRY_DIR` so the agent has no access to your usual browser session. Deslop gives the agent the endpoint in `DESLOP_BROWSER_URL` and stops the browser after the turn.
+Keep the command in the foreground and serve the Chrome DevTools Protocol on `127.0.0.1:$DESLOP_BROWSER_PORT`. Use a fresh profile under `DESLOP_TRY_DIR` to keep your usual browser session separate. The agent can use the browser to access files and network resources available to the browser outside the sandbox. Deslop gives the agent the endpoint in `DESLOP_BROWSER_URL` and stops the browser after the turn.
 
 With several kinds selected, the highest mode applies. The first `Try: none`, `Try: code` or `Try: ui` line outside HTML comments overrides that default, wherever it appears in the PR body. Use "How to try it" for steps and inputs. An invalid `Try:` value in that section stops the run with a usage error.
 

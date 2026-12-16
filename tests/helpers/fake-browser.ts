@@ -16,7 +16,7 @@ let starting = true;
 let ready = false;
 http.createServer((request, response) => {
   if (request.url === '/json/version') {
-    if (starting) {
+    if (starting || process.argv.includes('--never-ready')) {
       starting = false;
       response.writeHead(503).end();
       return;

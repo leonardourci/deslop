@@ -1,34 +1,50 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { writeFakeBrowser } from '../../helpers/fake-browser.ts'
 import { running } from '../../helpers/is-process-running.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 
-const realCodex = process.platform === 'darwin' && process.env.PATH.split(delimiter)
+const realCodex = process.platform === 'darwin' && process.env.PATH?.split(delimiter)
   .map(path => join(
     path,
     'codex',
   ))
   .find(path => {
     try {
-      execFileSync(
+      accessSync(
         path,
-        [
-          'sandbox',
-          '--help',
-        ],
-        { stdio: 'ignore' },
+        constants.X_OK,
       )
 
-      return true
-    } catch {
-      return false
+      return statSync(path).isFile()
+    } catch (error) {
+      if ([
+        'ENOENT',
+        'ENOTDIR',
+        'EACCES',
+        'EPERM',
+        'ELOOP',
+      ].includes(error.code)) {
+        return false
+      }
+
+      throw error
     }
   })
+
+function assertBrowserStopped({ pidFile }: { pidFile: string }) {
+  const pid = Number(readFileSync(
+    pidFile,
+    'utf8',
+  ))
+  assert.equal(
+    running({ pid }),
+    false,
+  )
+}
 
 function uiRepo({ t }: { t: Parameters<typeof createScratchRepo>[0]['t'] }) {
   const f = createScratchRepo({ t })
@@ -94,15 +110,7 @@ test(
       call.browsed,
       '<h1>fake page</h1>',
     )
-    assert.equal(
-      running({
-        pid: Number(readFileSync(
-          browser.pidFile,
-          'utf8',
-        )),
-      }),
-      false,
-    )
+    assertBrowserStopped(browser)
   },
 )
 
@@ -133,15 +141,7 @@ test(
       existsSync(f.load().calls[1].tryDir),
       false,
     )
-    assert.equal(
-      running({
-        pid: Number(readFileSync(
-          browser.pidFile,
-          'utf8',
-        )),
-      }),
-      false,
-    )
+    assertBrowserStopped(browser)
   },
 )
 
@@ -213,6 +213,41 @@ for (const [
     },
   )
 }
+
+test(
+  'a browser that keeps returning 503 is stopped before the reviewer can try the change',
+  t => {
+    const {
+      f,
+      browser,
+    } = uiRepo({ t })
+    f.config.tryBrowser += ' --never-ready'
+    f.configure()
+    f.commit()
+    failed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+      code: 'TRY_BROWSER',
+    })
+    assert.equal(
+      f.load().calls.length,
+      1,
+    )
+    assertBrowserStopped(browser)
+    assert.equal(
+      existsSync(readFileSync(
+        `${browser.pidFile}.dir`,
+        'utf8',
+      )),
+      false,
+    )
+  },
+)
 
 test(
   'the Codex macOS sandbox can fetch a page from the fake browser over loopback',
