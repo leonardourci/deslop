@@ -414,43 +414,71 @@ test(
     passed({ result: f.call({ args: ['status'] }) })
   },
 )
-test(
-  'the third check repair can pass in the same run by default',
-  t => {
-    const f = createScratchRepo({ t: t })
-    writeFileSync(
-      join(
-        f.root,
-        'work.txt',
-      ),
-      'start',
-    )
-    f.commit()
-    const s = f.load()
-    s.actions = [
-      { edit: 'bad' },
-      { edit: 'still bad' },
-      { edit: 'also bad' },
-      { edit: 'good' },
-    ]
-    f.save({ value: s })
-    passed({
-      result: f.call({
+for (const scenario of [
+  {
+    name: 'the third check repair can pass in the same run by default',
+    thirdRepair: 'good',
+    verdict: 'passed',
+  },
+  {
+    name: 'three failed repairs exhaust the default limit without leaving proof',
+    thirdRepair: 'last failed repair',
+    verdict: 'failed',
+  },
+]) {
+  test(
+    scenario.name,
+    t => {
+      const f = createScratchRepo({ t: t })
+      writeFileSync(
+        join(
+          f.root,
+          'work.txt',
+        ),
+        'start',
+      )
+      f.commit()
+      const state = f.load()
+      state.actions = [
+        { edit: 'bad' },
+        { edit: 'still bad' },
+        { edit: 'also bad' },
+        { edit: scenario.thirdRepair },
+        { edit: 'good' },
+      ]
+      f.save({ value: state })
+      const result = f.call({
         args: [
           'run',
           '--reviewer',
           'fixture',
         ],
-      }),
-    })
-    assert.equal(
-      f.load().calls.length,
-      REVIEW_WITH_THREE_REPAIRS,
-    )
-    assert.equal(
-      f.runs()[0].verdict,
-      'passed',
-    )
-    passed({ result: f.call({ args: ['status'] }) })
-  },
-)
+      })
+      const status = f.call({ args: ['status'] })
+
+      if (scenario.verdict === 'passed') {
+        passed({ result })
+        passed({ result: status })
+      } else {
+        assert.equal(
+          result.status,
+          1,
+          result.stdout + result.stderr,
+        )
+        assert.equal(
+          status.status,
+          1,
+        )
+      }
+
+      assert.equal(
+        f.load().calls.length,
+        REVIEW_WITH_THREE_REPAIRS,
+      )
+      assert.equal(
+        f.runs()[0].verdict,
+        scenario.verdict,
+      )
+    },
+  )
+}
