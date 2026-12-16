@@ -94,6 +94,43 @@ function questionPath({ question }: { question: Question }) {
   )
 }
 
+async function resolveAnswer({
+  question,
+  cwd,
+  wholeFiles,
+  byAgent,
+}: {
+  question: Question
+  cwd: string
+  wholeFiles: string[]
+  byAgent: Question[]
+}) {
+  const kind = answerKind({ question })
+
+  if (kind === 'keep') {
+    question.state = 'kept'
+
+    return
+  }
+
+  if (kind === 'applied') {
+    question.state = 'applied'
+
+    return
+  }
+
+  wholeFiles.push(questionPath({ question }))
+
+  if (kind === 'apply' && await applyPatch({
+    cwd,
+    patch: question.patch,
+  })) {
+    question.state = 'applied'
+  } else {
+    byAgent.push(question)
+  }
+}
+
 export async function applyAnswers({
   turn,
   intent,
@@ -118,32 +155,16 @@ export async function applyAnswers({
   }
 
   data.findings = `Owner answers applied: ${answered.map(question => `Q${question.number}`).join(', ')}\n`
-  const byAgent = []
-  const wholeFiles = []
+  const byAgent: Question[] = []
+  const wholeFiles: string[] = []
 
   for (const question of answered) {
-    const kind = answerKind({ question })
-
-    if (kind === 'keep') {
-      question.state = 'kept'
-      continue
-    }
-
-    if (kind === 'applied') {
-      question.state = 'applied'
-      continue
-    }
-
-    wholeFiles.push(questionPath({ question }))
-
-    if (kind === 'apply' && await applyPatch({
+    await resolveAnswer({
+      question,
       cwd,
-      patch: question.patch,
-    })) {
-      question.state = 'applied'
-    } else {
-      byAgent.push(question)
-    }
+      wholeFiles,
+      byAgent,
+    })
   }
 
   let session: Session | undefined
