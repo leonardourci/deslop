@@ -489,3 +489,131 @@ test(
     )
   },
 )
+test(
+  'a red run followed by a hand fix reviews only the new commit',
+  t => {
+    const f = createScratchRepo({ t: t })
+    f.config.checkFixAttempts = 0
+    f.configure()
+    writeFileSync(
+      join(
+        f.root,
+        'work.txt',
+      ),
+      'bad',
+    )
+    f.commit()
+    assert.equal(
+      f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }).status,
+      1,
+    )
+    const reviewed = f.git({
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    writeFileSync(
+      join(
+        f.root,
+        'work.txt',
+      ),
+      'good',
+    )
+    writeFileSync(
+      join(
+        f.root,
+        'later.txt',
+      ),
+      'later',
+    )
+    f.commit()
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    const calls = f.load().calls
+    assert.equal(
+      calls.length,
+      REVIEW_AND_REPAIR_CALLS,
+    )
+    assert.match(
+      calls[1].prompt,
+      new RegExp(`covered this branch up to commit ${reviewed}`),
+    )
+    assert.match(
+      calls[1].prompt,
+      /later\.txt/,
+    )
+    assert.equal(
+      f.runs().at(-1).review.reusedFrom,
+      reviewed,
+    )
+    assert.equal(
+      f.runs().at(-1).review.delta,
+      true,
+    )
+  },
+)
+test(
+  'a red run followed by a merge of main that leaves the diff unchanged reuses its review',
+  t => {
+    const f = createScratchRepo({ t: t })
+    f.config.checkFixAttempts = 0
+    f.configure()
+    writeFileSync(
+      join(
+        f.root,
+        'work.txt',
+      ),
+      'bad',
+    )
+    f.commit()
+    assert.equal(
+      f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }).status,
+      1,
+    )
+    mergeMain({
+      f: f,
+      options: {
+        file: 'other.txt',
+        content: 'from main',
+      },
+    })
+    assert.equal(
+      f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }).status,
+      1,
+    )
+    assert.equal(
+      f.load().calls.length,
+      1,
+    )
+    assert.equal(
+      f.runs().at(-1).review.delta,
+      undefined,
+    )
+  },
+)
