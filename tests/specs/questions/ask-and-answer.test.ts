@@ -381,6 +381,141 @@ test(
   },
 )
 test(
+  'a blocker answered "keep it" with a reason, or "applied", closes without a code change and clears the status',
+  t => {
+    const answers = [
+      {
+        text: 'keep it. The condition no longer holds.',
+        state: 'kept',
+      },
+      {
+        text: 'applied. Option B is in a later commit.',
+        state: 'applied',
+      },
+    ]
+
+    for (const {
+      text,
+      state,
+    } of answers) {
+      const f = createScratchRepo({ t })
+      const s = f.load()
+      s.actions = [
+        { findings: 'Question [blocker] check.cjs:1: Print the failing value too?\n' },
+        {},
+      ]
+      f.save({ value: s })
+      asked({
+        result: f.call({
+          args: [
+            'run',
+            '--reviewer',
+            'fixture',
+          ],
+        }),
+      })
+      answer({
+        f,
+        number: 1,
+        text,
+      })
+      const reviewCalls = f.load().calls.length
+      passed({
+        result: f.call({
+          args: [
+            'answer',
+            '--reviewer',
+            'fixture',
+          ],
+        }),
+      })
+      assert.equal(
+        f.load().calls.length,
+        reviewCalls,
+      )
+      assert.match(
+        readFileSync(
+          f.questions(),
+          'utf8',
+        ),
+        new RegExp(
+          `^## Q1 \\[blocker\\] ${state}$`,
+          'm',
+        ),
+      )
+      assert.equal(
+        f.call({ args: ['status'] }).status,
+        0,
+      )
+    }
+  },
+)
+test(
+  'an applied answer grants no extra file access when another answer needs an agent',
+  t => {
+    const f = createScratchRepo({ t })
+    const s = f.load()
+    s.actions = [
+      { findings: 'Question [blocker] base.txt:1: Update the base value?\nQuestion [later] work.txt:1: Add a final line?\n' },
+      {
+        files: {
+          'base.txt': 'unrequested edit',
+          'work.txt': 'good\nextra line\n',
+        },
+      },
+    ]
+    f.save({ value: s })
+    asked({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    answer({
+      f,
+      number: 1,
+      text: 'applied',
+    })
+    answer({
+      f,
+      number: 2,
+      text: 'Keep items in order and add the extra line.',
+    })
+    f.call({
+      args: [
+        'answer',
+        '--reviewer',
+        'fixture',
+      ],
+    })
+    const questions = readFileSync(
+      f.questions(),
+      'utf8',
+    )
+    assert.match(
+      questions,
+      /^## Q1 \[blocker\] applied$/m,
+    )
+    assert.match(
+      questions,
+      /^## Q2 \[later\] applied$/m,
+    )
+    assert.equal(
+      readFileSync(
+        join(
+          f.root,
+          'base.txt',
+        ),
+        'utf8',
+      ),
+      'base',
+    )
+  },
+)
+test(
   'answers right after a red run verify the exact head and write proof only when it passes',
   t => {
     const f = createScratchRepo({ t: t })

@@ -87,6 +87,50 @@ async function resetPatchIndex({
   }
 }
 
+function questionPath({ question }: { question: Question }) {
+  return question.file.replace(
+    /:\d+(?:-\d+)?$/,
+    '',
+  )
+}
+
+async function resolveAnswer({
+  question,
+  cwd,
+  wholeFiles,
+  byAgent,
+}: {
+  question: Question
+  cwd: string
+  wholeFiles: string[]
+  byAgent: Question[]
+}) {
+  const kind = answerKind({ question })
+
+  if (kind === 'keep') {
+    question.state = 'kept'
+
+    return
+  }
+
+  if (kind === 'applied') {
+    question.state = 'applied'
+
+    return
+  }
+
+  wholeFiles.push(questionPath({ question }))
+
+  if (kind === 'apply' && await applyPatch({
+    cwd,
+    patch: question.patch,
+  })) {
+    question.state = 'applied'
+  } else {
+    byAgent.push(question)
+  }
+}
+
 export async function applyAnswers({
   turn,
   intent,
@@ -111,15 +155,14 @@ export async function applyAnswers({
   }
 
   data.findings = `Owner answers applied: ${answered.map(question => `Q${question.number}`).join(', ')}\n`
-  const byAgent = []
+  const byAgent: Question[] = []
+  const wholeFiles: string[] = []
 
   for (const question of answered) {
-    const kind = answerKind({ question })
-
-    await resolveAnsweredQuestion({
-      kind,
+    await resolveAnswer({
       question,
       cwd,
+      wholeFiles,
       byAgent,
     })
   }
@@ -132,12 +175,7 @@ export async function applyAnswers({
       turn: 'answer',
       questions: {
         ...questions,
-        wholeFiles: answered
-          .filter(question => question.state !== 'kept')
-          .map(question => question.file.replace(
-            /:\d+(?:-\d+)?$/,
-            '',
-          )),
+        wholeFiles,
       },
       prompt: `${intentSection({ intent })}\n${editorContract({ findingsFile: turn.file })}\nApply the owner's answers to these questions exactly as answered, and change nothing else. You may edit each question's whole file and the lines the branch changed. Line numbers are hints; the code may have moved since the question was asked.\n\n${byAgent
         .map(question => `Q${question.number} (${question.file}): ${question.question}\nOptions: ${question.options ?? 'none given'}\nOwner's answer: ${question.answer}`)
@@ -163,29 +201,6 @@ export async function applyAnswers({
   turn.save()
 
   return session
-}
-
-async function resolveAnsweredQuestion({
-  kind,
-  question,
-  cwd,
-  byAgent,
-}: {
-  kind: string
-  question: Question
-  cwd: string
-  byAgent: Question[]
-}) {
-  if (kind === 'keep') {
-    question.state = 'kept'
-  } else if (kind === 'apply' && await applyPatch({
-    cwd,
-    patch: question.patch,
-  })) {
-    question.state = 'applied'
-  } else {
-    byAgent.push(question)
-  }
 }
 
 function recordAnswerEdits({
@@ -215,10 +230,7 @@ function recordAnsweredQuestion({
   question: Question
   data: RunData
 }) {
-  if (edited.has(question.file.replace(
-    /:\d+(?:-\d+)?$/,
-    '',
-  ))) {
+  if (edited.has(questionPath({ question }))) {
     question.state = 'applied'
   } else {
     data.findings += `Q${question.number} stays open: the answer call changed nothing in ${question.file}\n`
