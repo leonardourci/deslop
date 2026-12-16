@@ -149,6 +149,10 @@ test(
     )
     assert.match(
       calls.at(-1).prompt,
+      /Never click, open or navigate to a link whose scheme is not http or https \(mailto:, tel:/,
+    )
+    assert.match(
+      calls.at(-1).prompt,
       /How to try this, from the intent:\nType é in the search box\.\n/,
     )
     data = f.runs().at(-1)

@@ -113,6 +113,10 @@ test(
       /^http:\/\/127\.0\.0\.1:\d+$/,
     )
     assert.ok(call.prompt.includes(call.browserUrl))
+    assert.match(
+      call.prompt,
+      /Never click, open or navigate to a link whose scheme is not http or https/,
+    )
     assert.equal(
       call.browsed,
       '<h1>fake page</h1>',
