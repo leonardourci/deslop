@@ -413,3 +413,41 @@ test(
     passed({ result: f.call({ args: ['status'] }) })
   },
 )
+test(
+  'a check fix that breaks a check itself is repaired within the same run',
+  t => {
+    const f = createScratchRepo({ t: t })
+    writeFileSync(
+      join(
+        f.root,
+        'work.txt',
+      ),
+      'bad',
+    )
+    f.commit()
+    const s = f.load()
+    s.actions = [
+      {},
+      { edit: 'still bad' },
+      { edit: 'good' },
+    ]
+    f.save({ value: s })
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    assert.equal(
+      f.load().calls.length,
+      REVIEW_WITH_TWO_FOLLOWUPS,
+    )
+    assert.equal(
+      f.runs()[0].verdict,
+      'passed',
+    )
+  },
+)

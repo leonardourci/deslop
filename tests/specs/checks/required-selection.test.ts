@@ -12,6 +12,7 @@ test(
   t => {
     const f = createScratchRepo({ t: t })
     f.config.commands.extra = 'node -e "process.exit(1)"'
+    f.config.checkFixAttempts = 1
     f.config.kinds = [
       {
         name: 'extra',
