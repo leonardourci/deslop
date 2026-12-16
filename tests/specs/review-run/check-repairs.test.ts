@@ -414,6 +414,7 @@ test(
     passed({ result: f.call({ args: ['status'] }) })
   },
 )
+
 for (const scenario of [
   {
     name: 'the third check repair can pass in the same run by default',
