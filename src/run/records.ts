@@ -301,6 +301,7 @@ export async function reusableReview({
   record: string
   red?: boolean
   tried?: boolean
+  delta?: boolean
 } | undefined> {
   const noted = new Set(
     (await optionalGit({
@@ -371,7 +372,101 @@ export async function reusableReview({
     }
   }
 
-  return undefined
+  return await deltaReview({
+    cwd,
+    head,
+    commits,
+    latestCheckedRun,
+  })
+}
+
+async function deltaReview({
+  cwd,
+  head,
+  commits,
+  latestCheckedRun,
+}: {
+  cwd: string
+  head: string
+  commits: string[]
+  latestCheckedRun?: ReturnType<typeof branchRecords>[number]
+}) {
+  const red = latestCheckedRun?.record
+  const reviewed: {
+    commit: string
+    record?: string
+  }[] = commits.map(commit => ({ commit }))
+
+  if (red?.verdict === 'failed' && red.mode === 'run' && red.checks?.length) {
+    reviewed.push({
+      commit: red.head,
+      record: latestCheckedRun.path,
+    })
+  }
+
+  const found = (await Promise.all(reviewed.map(async candidate => ({
+    ...candidate,
+    count: await commitsSince({
+      cwd,
+      commit: candidate.commit,
+      head,
+    }),
+    proven: candidate.record
+      ? { record: candidate.record }
+      : await reusableCommit({
+        cwd,
+        commit: candidate.commit,
+      }),
+  }))))
+    .filter(candidate => candidate.count && candidate.proven)
+    .sort((
+      left,
+      right,
+    ) => left.count - right.count)[0]
+
+  return found && {
+    reusedFrom: found.commit,
+    record: found.proven.record,
+    delta: true,
+  }
+}
+
+async function commitsSince({
+  cwd,
+  commit,
+  head,
+}: {
+  cwd: string
+  commit: string
+  head: string
+}) {
+  const ancestor = await optionalGit({
+    cwd,
+    args: [
+      'merge-base',
+      '--is-ancestor',
+      commit,
+      head,
+    ],
+  })
+  const merges = ancestor === undefined || await git({
+    cwd,
+    args: [
+      'rev-list',
+      '--merges',
+      '--max-count=1',
+      `${commit}..${head}`,
+    ],
+  })
+
+  return merges ? 0 : Number(await git({
+    cwd,
+    args: [
+      'rev-list',
+      '--count',
+      `${commit}..${head}`,
+    ],
+  }))
 }
 
 function assertReusableMarkerError({ error }: { error: Error & { code?: string } }) {
@@ -387,7 +482,7 @@ async function reusableCommit({
 }: {
   cwd: string
   commit: string
-  current: string
+  current?: string
 }) {
   let marker
 
@@ -418,7 +513,7 @@ async function reusableCommit({
       Array.isArray(marker.checks) &&
       marker.checks.every(check => check?.ok === true) &&
       typeof marker.run === 'string' &&
-      marker.patchId === current
+      (current === undefined || marker.patchId === current)
   ) {
     return {
       reusedFrom: commit,

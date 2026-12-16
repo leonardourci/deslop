@@ -116,7 +116,7 @@ export function printSummary({
   }
 
   if (data.review) {
-    console.log(`review: reused from ${data.review.reusedFrom}`)
+    console.log(data.review.delta ? `review: only changes since ${data.review.reusedFrom}` : `review: reused from ${data.review.reusedFrom}`)
   }
 
   if (data.prBody) {
