@@ -2,4 +2,4 @@
 "deslop": patch
 ---
 
-Start an answer with `keep it` to close a question as `kept` or `applied` if the fix is already in the branch. You can include a reason after either phrase. Both answers clear the blocker without a code change.
+Start an answer with `keep it` to mark the question `kept`. If the fix is already in the branch, start with `applied` to mark it `applied`. You can add a reason after either phrase. Both answers close the question without changing code.

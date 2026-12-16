@@ -383,20 +383,22 @@ test(
 test(
   'a blocker answered "keep it" with a reason, or "applied", closes without a code change and clears the status',
   t => {
-    for (const [
+    const answers = [
+      {
+        text: 'keep it. The condition no longer holds.',
+        state: 'kept',
+      },
+      {
+        text: 'applied. Option B is in a later commit.',
+        state: 'applied',
+      },
+    ]
+
+    for (const {
       text,
       state,
-    ] of [
-        [
-          'keep it. The condition no longer holds.',
-          'kept',
-        ],
-        [
-          'applied. Option B is in a later commit.',
-          'applied',
-        ],
-      ]) {
-      const f = createScratchRepo({ t: t })
+    } of answers) {
+      const f = createScratchRepo({ t })
       const s = f.load()
       s.actions = [
         { findings: 'Question [blocker] check.cjs:1: Print the failing value too?\n' },
@@ -413,9 +415,9 @@ test(
         }),
       })
       answer({
-        f: f,
+        f,
         number: 1,
-        text: text,
+        text,
       })
       const reviewCalls = f.load().calls.length
       passed({
@@ -449,9 +451,9 @@ test(
   },
 )
 test(
-  'an applied answer gives the agent no permission to edit that file for another question',
+  'an applied answer grants no extra file access when another answer needs an agent',
   t => {
-    const f = createScratchRepo({ t: t })
+    const f = createScratchRepo({ t })
     const s = f.load()
     s.actions = [
       { findings: 'Question [blocker] base.txt:1: Update the base value?\nQuestion [later] work.txt:1: Add a final line?\n' },
@@ -480,7 +482,7 @@ test(
     answer({
       f,
       number: 2,
-      text: 'Add the extra line.',
+      text: 'Keep items in order and add the extra line.',
     })
     f.call({
       args: [
@@ -489,11 +491,16 @@ test(
         'fixture',
       ],
     })
+    const questions = readFileSync(
+      f.questions(),
+      'utf8',
+    )
     assert.match(
-      readFileSync(
-        f.questions(),
-        'utf8',
-      ),
+      questions,
+      /^## Q1 \[blocker\] applied$/m,
+    )
+    assert.match(
+      questions,
       /^## Q2 \[later\] applied$/m,
     )
     assert.equal(

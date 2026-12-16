@@ -87,6 +87,13 @@ async function resetPatchIndex({
   }
 }
 
+function questionPath({ question }: { question: Question }) {
+  return question.file.replace(
+    /:\d+(?:-\d+)?$/,
+    '',
+  )
+}
+
 export async function applyAnswers({
   turn,
   intent,
@@ -127,10 +134,7 @@ export async function applyAnswers({
       continue
     }
 
-    wholeFiles.push(question.file.replace(
-      /:\d+(?:-\d+)?$/,
-      '',
-    ))
+    wholeFiles.push(questionPath({ question }))
 
     if (kind === 'apply' && await applyPatch({
       cwd,
@@ -205,10 +209,7 @@ function recordAnsweredQuestion({
   question: Question
   data: RunData
 }) {
-  if (edited.has(question.file.replace(
-    /:\d+(?:-\d+)?$/,
-    '',
-  ))) {
+  if (edited.has(questionPath({ question }))) {
     question.state = 'applied'
   } else {
     data.findings += `Q${question.number} stays open: the answer call changed nothing in ${question.file}\n`
