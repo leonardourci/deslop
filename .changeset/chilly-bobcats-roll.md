@@ -2,4 +2,4 @@
 "deslop": patch
 ---
 
-An answer that starts with `keep it` now closes the question as `kept` even for a blocker, and an answer that starts with `applied` closes it for a fix already in the branch, so the `deslop` status no longer stays red on questions that need no code change.
+Start an answer with `keep it` to close a question as `kept` or `applied` if the fix is already in the branch. You can include a reason after either phrase. Both answers clear the blocker without a code change.

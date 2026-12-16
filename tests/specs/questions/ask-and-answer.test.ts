@@ -417,6 +417,7 @@ test(
         number: 1,
         text: text,
       })
+      const reviewCalls = f.load().calls.length
       passed({
         result: f.call({
           args: [
@@ -426,6 +427,10 @@ test(
           ],
         }),
       })
+      assert.equal(
+        f.load().calls.length,
+        reviewCalls,
+      )
       assert.match(
         readFileSync(
           f.questions(),
@@ -441,6 +446,66 @@ test(
         0,
       )
     }
+  },
+)
+test(
+  'an applied answer gives the agent no permission to edit that file for another question',
+  t => {
+    const f = createScratchRepo({ t: t })
+    const s = f.load()
+    s.actions = [
+      { findings: 'Question [blocker] base.txt:1: Update the base value?\nQuestion [later] work.txt:1: Add a final line?\n' },
+      {
+        files: {
+          'base.txt': 'unrequested edit',
+          'work.txt': 'good\nextra line\n',
+        },
+      },
+    ]
+    f.save({ value: s })
+    asked({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    answer({
+      f,
+      number: 1,
+      text: 'applied',
+    })
+    answer({
+      f,
+      number: 2,
+      text: 'Add the extra line.',
+    })
+    f.call({
+      args: [
+        'answer',
+        '--reviewer',
+        'fixture',
+      ],
+    })
+    assert.match(
+      readFileSync(
+        f.questions(),
+        'utf8',
+      ),
+      /^## Q2 \[later\] applied$/m,
+    )
+    assert.equal(
+      readFileSync(
+        join(
+          f.root,
+          'base.txt',
+        ),
+        'utf8',
+      ),
+      'base',
+    )
   },
 )
 test(

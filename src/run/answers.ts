@@ -112,16 +112,33 @@ export async function applyAnswers({
 
   data.findings = `Owner answers applied: ${answered.map(question => `Q${question.number}`).join(', ')}\n`
   const byAgent = []
+  const wholeFiles = []
 
   for (const question of answered) {
     const kind = answerKind({ question })
 
-    await resolveAnsweredQuestion({
-      kind,
-      question,
+    if (kind === 'keep') {
+      question.state = 'kept'
+      continue
+    }
+
+    if (kind === 'applied') {
+      question.state = 'applied'
+      continue
+    }
+
+    wholeFiles.push(question.file.replace(
+      /:\d+(?:-\d+)?$/,
+      '',
+    ))
+    if (kind === 'apply' && await applyPatch({
       cwd,
-      byAgent,
-    })
+      patch: question.patch,
+    })) {
+      question.state = 'applied'
+    } else {
+      byAgent.push(question)
+    }
   }
 
   let session: Session | undefined
@@ -132,12 +149,7 @@ export async function applyAnswers({
       turn: 'answer',
       questions: {
         ...questions,
-        wholeFiles: answered
-          .filter(question => question.state !== 'kept')
-          .map(question => question.file.replace(
-            /:\d+(?:-\d+)?$/,
-            '',
-          )),
+        wholeFiles,
       },
       prompt: `${intentSection({ intent })}\n${editorContract({ findingsFile: turn.file })}\nApply the owner's answers to these questions exactly as answered, and change nothing else. You may edit each question's whole file and the lines the branch changed. Line numbers are hints; the code may have moved since the question was asked.\n\n${byAgent
         .map(question => `Q${question.number} (${question.file}): ${question.question}\nOptions: ${question.options ?? 'none given'}\nOwner's answer: ${question.answer}`)
@@ -163,31 +175,6 @@ export async function applyAnswers({
   turn.save()
 
   return session
-}
-
-async function resolveAnsweredQuestion({
-  kind,
-  question,
-  cwd,
-  byAgent,
-}: {
-  kind: string
-  question: Question
-  cwd: string
-  byAgent: Question[]
-}) {
-  if (kind === 'keep') {
-    question.state = 'kept'
-  } else if (kind === 'applied') {
-    question.state = 'applied'
-  } else if (kind === 'apply' && await applyPatch({
-    cwd,
-    patch: question.patch,
-  })) {
-    question.state = 'applied'
-  } else {
-    byAgent.push(question)
-  }
 }
 
 function recordAnswerEdits({
