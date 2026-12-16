@@ -106,10 +106,16 @@ function environment({ env }: { env: NodeJS.ProcessEnv }) {
 function restrictTryCommands({
   env,
   tryDir,
+  browserUrl,
 }: {
   env: NodeJS.ProcessEnv
   tryDir: string
+  browserUrl?: string
 }) {
+  if (browserUrl) {
+    env.DESLOP_BROWSER_URL = browserUrl
+  }
+
   for (const key of [
     'GH_TOKEN',
     'GITHUB_TOKEN',
@@ -185,6 +191,7 @@ export async function review({
   prompt,
   findingsFile,
   tryDir,
+  browserUrl,
   session,
   model,
   effort,
@@ -207,6 +214,7 @@ export async function review({
   prompt: string
   findingsFile: string
   tryDir?: string
+  browserUrl?: string
   session?: Session
   model?: string
   effort?: string
@@ -265,6 +273,7 @@ export async function review({
         restrictTryCommands({
           env: clean,
           tryDir,
+          browserUrl,
         })
       }
     }

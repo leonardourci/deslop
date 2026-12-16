@@ -20,7 +20,7 @@ export type QuestionContext = {
   asked: string
   wholeFiles?: string[]
 }
-export type AgentTurn = Omit<Parameters<typeof agentEdits>[0], 'prompt' | 'turn' | 'tryDir'>
+export type AgentTurn = Omit<Parameters<typeof agentEdits>[0], 'prompt' | 'turn' | 'tryDir' | 'browserUrl'>
 
 export async function agentEdits({
   places,
@@ -39,6 +39,7 @@ export async function agentEdits({
   save,
   step,
   tryDir,
+  browserUrl,
   questions,
 }: {
   places: Places
@@ -57,6 +58,7 @@ export async function agentEdits({
   save: () => void
   step: ({ name }: { name: string }) => void
   tryDir?: string
+  browserUrl?: string
   questions: QuestionContext
 }) {
   const before = await gitState({ cwd: places.root })
@@ -91,6 +93,7 @@ export async function agentEdits({
       prompt: prompt + scopePrompt,
       findingsFile: file,
       tryDir,
+      browserUrl,
       scope,
       session,
       model: options.reviewerModel,

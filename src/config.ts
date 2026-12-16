@@ -122,6 +122,7 @@ export function validateConfig({
     'publishLocal',
     'fallbackLint',
     'tryNotes',
+    'tryBrowser',
     'reReview',
     'prBody',
     'testLayout',
@@ -183,6 +184,13 @@ export function validateConfig({
     !(typeof config.tryNotes === 'string' && config.tryNotes.trim())
   ) {
     fail({ message: 'tryNotes must be a nonempty string' })
+  }
+
+  if (
+    config.tryBrowser !== undefined &&
+    !(typeof config.tryBrowser === 'string' && config.tryBrowser.trim())
+  ) {
+    fail({ message: 'tryBrowser must be a nonempty string' })
   }
 
   try {

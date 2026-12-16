@@ -15,12 +15,16 @@ process.stdin.on('end', () => {
     pnyx: process.env.PNYX_TASK,
     findings: fs.readFileSync(process.env.DESLOP_FINDINGS_FILE, 'utf8'),
     tryDir: process.env.DESLOP_TRY_DIR,
+    browserUrl: process.env.DESLOP_BROWSER_URL,
     tryEnv: [process.env.TMPDIR, process.env.GH_CONFIG_DIR, process.env.GIT_CONFIG_KEY_0 + '=' + process.env.GIT_CONFIG_VALUE_0],
   });
   const action = state.actions.shift() || {};
   if (action.block) {
     fs.writeFileSync(action.block + '.ready', String(process.pid));
     while (!fs.existsSync(action.block)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  if (action.browse) {
+    state.calls[state.calls.length - 1].browsed = cp.execFileSync(process.execPath, ['-e', "require('http').get(process.env.DESLOP_BROWSER_URL + process.argv[1], r => { let b = ''; r.on('data', c => b += c); r.on('end', () => process.stdout.write(b)); })", action.browse]).toString();
   }
   if (action.edit) fs.writeFileSync('work.txt', action.edit);
   if (action.files) {

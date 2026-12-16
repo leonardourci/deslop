@@ -121,6 +121,7 @@ export function tryPrompt({
   mode,
   guidance,
   notes,
+  browserUrl,
   scratch,
   unfixedFile,
   findingsFile,
@@ -128,14 +129,17 @@ export function tryPrompt({
   mode: TryMode
   guidance?: string
   notes?: string
+  browserUrl?: string
   scratch: string
   unfixedFile: string
   findingsFile: string
 }) {
   const exercise =
     'Exercise the changed behavior directly with real cases: call the changed functions, run the CLI or hit the API, including edge cases. Try only what the change touches.'
-  const screen =
-    'Then start the app yourself, using the notes and guidance below, and drive the changed screens in a headless browser of your choice. Stop every process you started before you finish.'
+  const browser = browserUrl
+    ? `Drive the changed screens in the browser already running outside your sandbox. Connect to ${browserUrl} (DESLOP_BROWSER_URL) over the Chrome DevTools Protocol, for example with Playwright's chromium.connectOverCDP. Close the pages you open. Deslop stops the browser after the turn.`
+    : 'Drive the changed screens in a headless browser of your choice.'
+  const screen = `Then start the app yourself, using the notes and guidance below. ${browser} Stop every process you started before you finish.`
 
   return [
     `The checks pass. Now try the change yourself to find bugs the checks missed. Try mode: ${mode}.`,
