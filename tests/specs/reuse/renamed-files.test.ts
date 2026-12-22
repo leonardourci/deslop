@@ -81,6 +81,7 @@ const reviewNote = ({
       ],
     }),
   })
+  mkdirSync(dirname(join(f.root, 'notes', newName)), { recursive: true })
   f.git({
     args: [
       'mv',
@@ -180,6 +181,17 @@ test('a renamed file in a folder whose name holds " b/" keeps the review', t => 
     result.stdout,
     /review: reused from /,
   )
+})
+
+test('moving a matching file to another folder reviews again', t => {
+  const f = reviewNote({
+    t,
+    nameless: ['notes/**'],
+    oldName: 'first/note.md',
+    newName: 'second/note.md',
+  })
+  passed({ result: f.call({ args: ['run', '--reviewer', 'fixture'] }) })
+  assert.equal(f.load().calls.length, REVIEW_AGAIN)
 })
 
 test('path-like file content remains part of the fingerprint', t => {

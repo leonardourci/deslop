@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 import { execute, git } from './process.ts'
 
 export type LineRange = {
@@ -406,8 +407,10 @@ async function namelessContents({
     ],
   })
 
-  return raw.split('\0')
-    .filter(field => field.startsWith(':'))
+  const fields = raw.split('\0')
+
+  return fields.filter((_, index) => index % 2 === 0 && fields[index])
+    .map((entry, index) => JSON.stringify([entry, posix.dirname(fields[index * 2 + 1])]))
     .sort()
     .join('\n')
 }
