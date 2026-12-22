@@ -158,6 +158,7 @@ test(
           },
         ]
         f.configure()
+        f.commit()
       },
       checks: [{
         id: 1,
