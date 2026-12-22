@@ -18,8 +18,8 @@ export type FileDiff = {
 }
 
 const NAME_LEFT_OUT = '(name left out)'
-const GIT_LINE = /^diff --git a\/(.+) b\/(.+)$/
-const PATH_LINE = /^((?:---|\+\+\+) [ab]\/|(?:rename|copy) (?:from|to) )(.+)$/
+const GIT_LINE = /^diff --git ("(?:[^"\\]|\\.)*"|a\/.+) ("(?:[^"\\]|\\.)*"|b\/.+)$/
+const PATH_LINE = /^((?:---|\+\+\+) |(?:rename|copy) (?:from|to) )(.+)$/
 const DIFF_FLAGS = [
   '--no-color',
   '--no-ext-diff',
@@ -345,18 +345,41 @@ function leaveOutNames({
     nameless,
     { dot: true },
   )
-  const shown = ({ path }: { path: string }) => matches(path) ? `${dirname(path)}/${NAME_LEFT_OUT}` : path
+  const shown = ({ value, prefix = '' }: { value: string; prefix?: string }) => {
+    const suffix = value.endsWith('\t') ? '\t' : ''
+    const raw = suffix ? value.slice(0, -1) : value
+    const path = unquote({ value: raw })
+    const relative = prefix && path.startsWith(prefix) ? path.slice(prefix.length) : path
+
+    if (path === '/dev/null' || !matches(relative)) {
+      return value
+    }
+
+    const replacement = `${prefix}${dirname(relative)}/${NAME_LEFT_OUT}`
+    return `${JSON.stringify(replacement)}${suffix}`
+  }
+  let inHunk = false
 
   return diff.split('\n').map(line => {
     const gitLine = GIT_LINE.exec(line)
 
     if (gitLine) {
-      return `diff --git a/${shown({ path: gitLine[1] })} b/${shown({ path: gitLine[2] })}`
+      inHunk = false
+      return `diff --git ${shown({ value: gitLine[1], prefix: 'a/' })} ${shown({ value: gitLine[2], prefix: 'b/' })}`
+    }
+
+    if (line.startsWith('@@ ') || line === 'GIT binary patch') {
+      inHunk = true
+    }
+
+    if (inHunk) {
+      return line
     }
 
     const pathLine = PATH_LINE.exec(line)
 
-    return pathLine ? `${pathLine[1]}${shown({ path: pathLine[2] })}` : line
+    const prefix = pathLine?.[1] === '--- ' ? 'a/' : pathLine?.[1] === '+++ ' ? 'b/' : ''
+    return pathLine ? `${pathLine[1]}${shown({ value: pathLine[2], prefix })}` : line
   })
     .join('\n')
 }

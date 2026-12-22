@@ -36,9 +36,15 @@ const writeNote = ({
 const reviewNote = ({
   t,
   nameless,
+  oldName = '2026-12-21-7-change.md',
+  newName = '2026-12-22-7-change.md',
+  text = 'What changed\n',
 }: {
   t: TestContext
   nameless?: string[]
+  oldName?: string
+  newName?: string
+  text?: string
 }) => {
   const f = createScratchRepo({ t: t })
 
@@ -49,8 +55,8 @@ const reviewNote = ({
 
   writeNote({
     f,
-    name: '2026-12-21-7-change.md',
-    text: 'What changed\n',
+    name: oldName,
+    text,
   })
   f.commit()
   passed({
@@ -65,8 +71,8 @@ const reviewNote = ({
   f.git({
     args: [
       'mv',
-      'notes/2026-12-21-7-change.md',
-      'notes/2026-12-22-7-change.md',
+      `notes/${oldName}`,
+      `notes/${newName}`,
     ],
   })
   f.commit()
@@ -119,6 +125,34 @@ test(
     )
   },
 )
+
+test('quoted file names can be renamed without another review', t => {
+  const f = reviewNote({
+    t,
+    nameless: ['notes/**'],
+    oldName: 'café.md',
+    newName: 'cafe.md',
+  })
+  const result = f.call({ args: ['run', '--reviewer', 'fixture'] })
+  passed({ result })
+  assert.match(result.stdout, /review: reused from /)
+})
+
+test('path-like file content remains part of the fingerprint', t => {
+  const f = reviewNote({
+    t,
+    nameless: ['notes/**'],
+    text: '++ b/notes/first\n',
+  })
+  writeNote({
+    f,
+    name: '2026-12-22-7-change.md',
+    text: '++ b/notes/second\n',
+  })
+  f.commit()
+  passed({ result: f.call({ args: ['run', '--reviewer', 'fixture'] }) })
+  assert.equal(f.load().calls.length, REVIEW_AGAIN)
+})
 
 test(
   'renaming a file the setting does not name reviews again',
