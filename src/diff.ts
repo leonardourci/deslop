@@ -345,9 +345,19 @@ function leaveOutNames({
     nameless,
     { dot: true },
   )
-  const shown = ({ value, prefix = '' }: { value: string; prefix?: string }) => {
+
+  const shown = ({
+    value,
+    prefix = '',
+  }: {
+    value: string
+    prefix?: string
+  }) => {
     const suffix = value.endsWith('\t') ? '\t' : ''
-    const raw = suffix ? value.slice(0, -1) : value
+    const raw = suffix ? value.slice(
+      0,
+      -1,
+    ) : value
     const path = unquote({ value: raw })
     const relative = prefix && path.startsWith(prefix) ? path.slice(prefix.length) : path
 
@@ -356,8 +366,10 @@ function leaveOutNames({
     }
 
     const replacement = `${prefix}${dirname(relative)}/${NAME_LEFT_OUT}`
+
     return `${JSON.stringify(replacement)}${suffix}`
   }
+
   let inHunk = false
 
   return diff.split('\n').map(line => {
@@ -365,7 +377,14 @@ function leaveOutNames({
 
     if (gitLine) {
       inHunk = false
-      return `diff --git ${shown({ value: gitLine[1], prefix: 'a/' })} ${shown({ value: gitLine[2], prefix: 'b/' })}`
+
+      return `diff --git ${shown({
+        value: gitLine[1],
+        prefix: 'a/',
+      })} ${shown({
+        value: gitLine[2],
+        prefix: 'b/',
+      })}`
     }
 
     if (line.startsWith('@@ ') || line === 'GIT binary patch') {
@@ -379,7 +398,11 @@ function leaveOutNames({
     const pathLine = PATH_LINE.exec(line)
 
     const prefix = pathLine?.[1] === '--- ' ? 'a/' : pathLine?.[1] === '+++ ' ? 'b/' : ''
-    return pathLine ? `${pathLine[1]}${shown({ value: pathLine[2], prefix })}` : line
+
+    return pathLine ? `${pathLine[1]}${shown({
+      value: pathLine[2],
+      prefix,
+    })}` : line
   })
     .join('\n')
 }

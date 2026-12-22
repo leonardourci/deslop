@@ -133,9 +133,18 @@ test('quoted file names can be renamed without another review', t => {
     oldName: 'café.md',
     newName: 'cafe.md',
   })
-  const result = f.call({ args: ['run', '--reviewer', 'fixture'] })
+  const result = f.call({
+    args: [
+      'run',
+      '--reviewer',
+      'fixture',
+    ],
+  })
   passed({ result })
-  assert.match(result.stdout, /review: reused from /)
+  assert.match(
+    result.stdout,
+    /review: reused from /,
+  )
 })
 
 test('path-like file content remains part of the fingerprint', t => {
@@ -150,8 +159,19 @@ test('path-like file content remains part of the fingerprint', t => {
     text: '++ b/notes/second\n',
   })
   f.commit()
-  passed({ result: f.call({ args: ['run', '--reviewer', 'fixture'] }) })
-  assert.equal(f.load().calls.length, REVIEW_AGAIN)
+  passed({
+    result: f.call({
+      args: [
+        'run',
+        '--reviewer',
+        'fixture',
+      ],
+    }),
+  })
+  assert.equal(
+    f.load().calls.length,
+    REVIEW_AGAIN,
+  )
 })
 
 test(
