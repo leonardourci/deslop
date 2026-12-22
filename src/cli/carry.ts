@@ -181,10 +181,12 @@ export async function carry({
     args: [
       'diff',
       '--name-only',
+      '--no-renames',
+      '-z',
       current.mergeBase,
       head,
     ],
-  })).split('\n')
+  })).split('\0')
     .filter(Boolean)
   const checks = await readChecks({
     cwd,

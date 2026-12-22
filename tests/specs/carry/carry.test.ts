@@ -37,12 +37,17 @@ const carryAfter = ({
   t,
   change,
   reviewed = true,
+  prepare,
+  checks,
 }: {
   t: TestContext
   change({ f }: { f: ReturnType<typeof createScratchRepo> }): void
   reviewed?: boolean
+  prepare?({ f }: { f: ReturnType<typeof createScratchRepo> }): void
+  checks?: { id: number, name: string, status: string, conclusion: string }[]
 }) => {
   const f = createScratchRepo({ t: t })
+  prepare?.({ f })
   f.push()
   const first = head({ f })
   change({ f })
@@ -51,6 +56,7 @@ const carryAfter = ({
   f.save({
     value: {
       ...f.load(),
+      ...(checks ? { checks } : {}),
       pr: {
         headRefOid: current,
         baseRefName: 'main',
@@ -112,6 +118,31 @@ test(
       1,
     )
     assert.ok(posted[0].some(arg => arg.endsWith(`/statuses/${current}`)))
+  },
+)
+
+test(
+  'a failing check selected by a non-ASCII path prevents carry',
+  t => {
+    const { f, result } = carryAfter({
+      t,
+      prepare: ({ f }) => {
+        f.git({ args: ['mv', 'work.txt', 'café.txt'] })
+        f.commit()
+        f.config.kinds = [
+          { name: 'accented', match: ['café.txt'], commands: [], checks: ['Tests'] },
+          { name: 'other', match: ['**'], commands: [], checks: [] },
+        ]
+        f.configure()
+      },
+      checks: [{ id: 1, name: 'Tests', status: 'completed', conclusion: 'failure' }],
+      change: ({ f }) => mergeMain({
+        f,
+        options: { file: 'other.txt', content: 'from main' },
+      }),
+    })
+    assert.match(result.stdout, /CI not green/)
+    assert.equal(successes({ f }).length, 0)
   },
 )
 
