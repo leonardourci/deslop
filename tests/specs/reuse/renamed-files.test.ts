@@ -39,14 +39,20 @@ const reviewNote = ({
   oldName = '2026-12-21-7-change.md',
   newName = '2026-12-22-7-change.md',
   text = 'What changed\n',
+  unquotedPaths = false,
 }: {
   t: TestContext
   nameless?: string[]
   oldName?: string
   newName?: string
   text?: string
+  unquotedPaths?: boolean
 }) => {
   const f = createScratchRepo({ t: t })
+
+  if (unquotedPaths) {
+    f.git({ args: ['config', 'core.quotePath', 'false'] })
+  }
 
   if (nameless) {
     f.config.reuseIgnoresNames = nameless
@@ -130,8 +136,9 @@ test('quoted file names can be renamed without another review', t => {
   const f = reviewNote({
     t,
     nameless: ['notes/**'],
-    oldName: 'café.md',
+    oldName: 'café-😀".md',
     newName: 'cafe.md',
+    unquotedPaths: true,
   })
   const result = f.call({
     args: [

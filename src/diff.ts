@@ -425,6 +425,8 @@ export async function patchId({
   const fullDiff = await git({
     cwd,
     args: [
+      '-c',
+      'core.quotePath=true',
       'diff',
       ...DIFF_FLAGS,
       '--binary',
