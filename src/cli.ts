@@ -9,6 +9,7 @@ import { parseOptions, validateOptions } from './cli/options.ts'
 import { SHAPE } from './cli/shape.ts'
 import { init, copySkill } from './cli/init.ts'
 import { stop, status } from './cli/status.ts'
+import { carry } from './cli/carry.ts'
 import { upgrade } from './cli/upgrade.ts'
 import { detach } from './cli/detach.ts'
 
@@ -69,7 +70,7 @@ async function main({
 
   if (options.help) {
     console.log(
-      'deslop [run] [--fresh] [--re-review] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--config file | --command name=command [--check name]] [--no-pr-template] [--machine]\ndeslop status [--publish]\ndeslop stop\ndeslop skill copy <name>\ndeslop upgrade [--check]\ndeslop shape',
+      'deslop [run] [--fresh] [--re-review] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--config file | --command name=command [--check name]] [--no-pr-template] [--machine]\ndeslop status [--publish]\ndeslop carry --pr <number>\ndeslop stop\ndeslop skill copy <name>\ndeslop upgrade [--check]\ndeslop shape',
     )
     console.log(`\n${readFileSync(
       new URL(
@@ -154,6 +155,13 @@ async function main({
 
   if (command === 'stop') {
     return await stop({ places })
+  }
+
+  if (command === 'carry') {
+    return await carry({
+      places,
+      pr: options.pr,
+    })
   }
 
   let prompted
