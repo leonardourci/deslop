@@ -1,5 +1,4 @@
-import { dirname } from 'node:path'
-import picomatch from 'picomatch'
+import { createHash } from 'node:crypto'
 import { execute, git } from './process.ts'
 
 export type LineRange = {
@@ -17,13 +16,6 @@ export type FileDiff = {
   text: string
 }
 
-const NAME_LEFT_OUT = '(name left out)'
-const SIDE_PREFIXES: Record<string, string> = {
-  '--- ': 'a/',
-  '+++ ': 'b/',
-}
-const GIT_LINE = /^diff --git ("(?:[^"\\]|\\.)*"|a\/.+) ("(?:[^"\\]|\\.)*"|b\/.+)$/
-const PATH_LINE = /^((?:---|\+\+\+) |(?:rename|copy) (?:from|to) )(.+)$/
 const DIFF_FLAGS = [
   '--no-color',
   '--no-ext-diff',
@@ -338,79 +330,6 @@ export function renderDiff({ files }: { files: FileDiff[] }) {
   }).join('\n')
 }
 
-function leaveOutNames({
-  diff,
-  nameless,
-}: {
-  diff: string
-  nameless: string[]
-}) {
-  const matches = picomatch(
-    nameless,
-    { dot: true },
-  )
-
-  const shown = ({
-    value,
-    prefix = '',
-  }: {
-    value: string
-    prefix?: string
-  }) => {
-    const suffix = value.endsWith('\t') ? '\t' : ''
-    const raw = suffix ? value.slice(
-      0,
-      -1,
-    ) : value
-    const path = unquote({ value: raw })
-    const relative = prefix && path.startsWith(prefix) ? path.slice(prefix.length) : path
-
-    if (path === '/dev/null' || !matches(relative)) {
-      return value
-    }
-
-    const replacement = `${prefix}${dirname(relative)}/${NAME_LEFT_OUT}`
-
-    return `${JSON.stringify(replacement)}${suffix}`
-  }
-
-  let inHunk = false
-
-  return diff.split('\n').map(line => {
-    const gitLine = GIT_LINE.exec(line)
-
-    if (gitLine) {
-      inHunk = false
-
-      return `diff --git ${shown({
-        value: gitLine[1],
-        prefix: 'a/',
-      })} ${shown({
-        value: gitLine[2],
-        prefix: 'b/',
-      })}`
-    }
-
-    if (line.startsWith('@@ ') || line === 'GIT binary patch') {
-      inHunk = true
-    }
-
-    if (inHunk) {
-      return line
-    }
-
-    const pathLine = PATH_LINE.exec(line)
-
-    const prefix = SIDE_PREFIXES[pathLine?.[1] ?? ''] ?? ''
-
-    return pathLine ? `${pathLine[1]}${shown({
-      value: pathLine[2],
-      prefix,
-    })}` : line
-  })
-    .join('\n')
-}
-
 export async function patchId({
   cwd,
   base,
@@ -422,29 +341,22 @@ export async function patchId({
   head: string
   nameless?: string[]
 }) {
-  const fullDiff = await git({
+  const diff = await git({
     cwd,
     args: [
-      '-c',
-      'core.quotePath=true',
       'diff',
       ...DIFF_FLAGS,
       '--binary',
       base,
       head,
+      ...nameless.length ? [
+        '--',
+        ':(glob)**',
+        ...nameless.map(glob => `:(glob,exclude)${glob}`),
+      ] : [],
     ],
   })
-
-  if (!fullDiff) {
-    return undefined
-  }
-
-  const diff = nameless.length ? leaveOutNames({
-    diff: fullDiff,
-    nameless,
-  }) : fullDiff
-
-  const id = await execute({
+  const id = diff ? (await execute({
     cwd,
     command: 'git',
     args: [
@@ -452,9 +364,52 @@ export async function patchId({
       '--verbatim',
     ],
     input: `${diff}\n`,
+  })).split(/\s/)[0] : ''
+  const contents = nameless.length ? await namelessContents({
+    cwd,
+    base,
+    head,
+    nameless,
+  }) : ''
+
+  if (!contents) {
+    return id || undefined
+  }
+
+  return `${id}+${createHash('sha1').update(contents)
+    .digest('hex')}`
+}
+
+async function namelessContents({
+  cwd,
+  base,
+  head,
+  nameless,
+}: {
+  cwd: string
+  base: string
+  head: string
+  nameless: string[]
+}) {
+  const raw = await git({
+    cwd,
+    args: [
+      'diff',
+      '--raw',
+      '-z',
+      '--no-renames',
+      '--no-abbrev',
+      base,
+      head,
+      '--',
+      ...nameless.map(glob => `:(glob)${glob}`),
+    ],
   })
 
-  return id.split(/\s/)[0] || undefined
+  return raw.split('\0')
+    .filter(field => field.startsWith(':'))
+    .sort()
+    .join('\n')
 }
 
 function renderSummaries({

@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 
@@ -17,10 +17,11 @@ const writeNote = ({
   text: string
 }) => {
   mkdirSync(
-    join(
+    dirname(join(
       f.root,
       'notes',
-    ),
+      name,
+    )),
     { recursive: true },
   )
   writeFileSync(
@@ -145,6 +146,27 @@ test('quoted file names can be renamed without another review', t => {
     oldName: 'café-😀".md',
     newName: 'cafe.md',
     unquotedPaths: true,
+  })
+  const result = f.call({
+    args: [
+      'run',
+      '--reviewer',
+      'fixture',
+    ],
+  })
+  passed({ result })
+  assert.match(
+    result.stdout,
+    /review: reused from /,
+  )
+})
+
+test('a renamed file in a folder whose name holds " b/" keeps the review', t => {
+  const f = reviewNote({
+    t,
+    nameless: ['notes/**'],
+    oldName: 'old b/change.md',
+    newName: 'new b/change.md',
   })
   const result = f.call({
     args: [
