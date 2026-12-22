@@ -7,7 +7,7 @@ description: Check that changed behavior is pinned by deterministic behavior spe
 
 Audit the tests this change adds or edits and the existing tests of the code it touches. Leave other tests alone.
 
-Map each changed behavior a user or caller depends on (a new branch, failure path or boundary) to the test that pins it. Flag a gap only when breaking it would matter. No test for what the type checker guarantees, wiring, configuration, framework behavior or trivial code, and no chasing coverage numbers. Judge from the code; don't demand evidence the tool cannot produce.
+Map each changed behavior a user or caller depends on (a new branch, failure path or boundary) to the test that pins it. Flag a gap only when breaking it would matter. No test for what the type checker guarantees, wiring, configuration, framework behavior or trivial code, and no chasing coverage numbers. Judge from the code, and never demand evidence the tool cannot produce.
 
 ## One spec per feature
 
