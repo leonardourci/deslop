@@ -291,11 +291,13 @@ export async function reusableReview({
   base,
   head,
   folder,
+  nameless,
 }: {
   cwd: string
   base: string
   head: string
   folder: string
+  nameless?: string[]
 }): Promise<{
   reusedFrom: string
   record: string
@@ -343,6 +345,7 @@ export async function reusableReview({
     cwd,
     base,
     head,
+    nameless,
   })
 
   if (!current) {

@@ -32,6 +32,7 @@ export type Config = MopSettings & {
   tryBrowser?: string
   reReview?: boolean
   prBody?: 'suggest' | 'apply' | 'off'
+  reuseIgnoresNames?: string[]
 }
 export type Price = {
   in: number

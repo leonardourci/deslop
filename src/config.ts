@@ -125,6 +125,7 @@ export function validateConfig({
     'tryBrowser',
     'reReview',
     'prBody',
+    'reuseIgnoresNames',
     'testLayout',
     'mops',
     'facts',
@@ -165,6 +166,11 @@ export function validateConfig({
     typeof config.fallbackLint !== 'boolean'
   ) {
     fail({ message: 'fallbackLint must be boolean' })
+  }
+
+  if (config.reuseIgnoresNames !== undefined && !(Array.isArray(config.reuseIgnoresNames)
+    && config.reuseIgnoresNames.every(glob => typeof glob === 'string' && glob.trim()))) {
+    fail({ message: 'reuseIgnoresNames must be a list of nonempty globs' })
   }
 
   if (config.reReview !== undefined && typeof config.reReview !== 'boolean') {

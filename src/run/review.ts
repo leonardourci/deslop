@@ -325,6 +325,7 @@ async function executeReview({
       base: info.base,
       head: initialHead,
       folder: dirname(questionsFile),
+      nameless: context.config.reuseIgnoresNames,
     })
   const delta = !options.answer && found?.delta ? found : undefined
   const reused = found?.delta ? undefined : found

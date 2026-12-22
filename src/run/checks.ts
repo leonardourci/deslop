@@ -284,6 +284,7 @@ async function verificationPass({
       data,
       cwd,
       info,
+      nameless: context.config.reuseIgnoresNames,
       ciHead,
       state,
     })
@@ -372,6 +373,7 @@ async function verificationPass({
       data,
       cwd,
       info,
+      nameless: context.config.reuseIgnoresNames,
       ciHead: completedHead,
       state,
     })
@@ -498,12 +500,14 @@ async function keepCheckedReview({
   data,
   cwd,
   info,
+  nameless,
   ciHead,
   state,
 }: {
   cleanPaths: string[]
   data: RunData
   cwd: string
+  nameless?: string[]
   info: {
     branch: string
     remoteBranch: string
@@ -525,6 +529,7 @@ async function keepCheckedReview({
         cwd,
         base: info.base,
         head: ciHead,
+        nameless,
       }),
       tried: state.tried,
     }
@@ -627,6 +632,7 @@ async function writeProof({
         cwd,
         base: info.base,
         head: data.head,
+        nameless: context.config.reuseIgnoresNames,
       })
       : undefined,
     carriedFrom: reused?.reusedFrom,

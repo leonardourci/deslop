@@ -1,3 +1,5 @@
+import { dirname } from 'node:path'
+import picomatch from 'picomatch'
 import { execute, git } from './process.ts'
 
 export type LineRange = {
@@ -15,6 +17,9 @@ export type FileDiff = {
   text: string
 }
 
+const NAME_LEFT_OUT = '(name left out)'
+const GIT_LINE = /^diff --git a\/(.+) b\/(.+)$/
+const PATH_LINE = /^((?:---|\+\+\+) [ab]\/|(?:rename|copy) (?:from|to) )(.+)$/
 const DIFF_FLAGS = [
   '--no-color',
   '--no-ext-diff',
@@ -329,16 +334,45 @@ export function renderDiff({ files }: { files: FileDiff[] }) {
   }).join('\n')
 }
 
+function leaveOutNames({
+  diff,
+  nameless,
+}: {
+  diff: string
+  nameless: string[]
+}) {
+  const matches = picomatch(
+    nameless,
+    { dot: true },
+  )
+  const shown = ({ path }: { path: string }) => matches(path) ? `${dirname(path)}/${NAME_LEFT_OUT}` : path
+
+  return diff.split('\n').map(line => {
+    const gitLine = GIT_LINE.exec(line)
+
+    if (gitLine) {
+      return `diff --git a/${shown({ path: gitLine[1] })} b/${shown({ path: gitLine[2] })}`
+    }
+
+    const pathLine = PATH_LINE.exec(line)
+
+    return pathLine ? `${pathLine[1]}${shown({ path: pathLine[2] })}` : line
+  })
+    .join('\n')
+}
+
 export async function patchId({
   cwd,
   base,
   head,
+  nameless = [],
 }: {
   cwd: string
   base: string
   head: string
+  nameless?: string[]
 }) {
-  const diff = await git({
+  const fullDiff = await git({
     cwd,
     args: [
       'diff',
@@ -349,9 +383,14 @@ export async function patchId({
     ],
   })
 
-  if (!diff) {
+  if (!fullDiff) {
     return undefined
   }
+
+  const diff = nameless.length ? leaveOutNames({
+    diff: fullDiff,
+    nameless,
+  }) : fullDiff
 
   const id = await execute({
     cwd,
