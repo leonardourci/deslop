@@ -165,8 +165,8 @@ test('a renamed file in a folder whose name holds " b/" keeps the review', t => 
   const f = reviewNote({
     t,
     nameless: ['notes/**'],
-    oldName: 'old b/change.md',
-    newName: 'new b/change.md',
+    oldName: 'old b/first.md',
+    newName: 'old b/second.md',
   })
   const result = f.call({
     args: [
