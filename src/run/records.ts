@@ -416,6 +416,7 @@ export async function reusableReview({
       cwd,
       base,
       head: commit,
+      nameless,
     }) : undefined
     matched = reviewedPatch && reviewedPatch === candidate?.patchId ? candidate : undefined
     crossedMerge = parents.length > 1
