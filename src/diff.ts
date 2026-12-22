@@ -18,6 +18,10 @@ export type FileDiff = {
 }
 
 const NAME_LEFT_OUT = '(name left out)'
+const SIDE_PREFIXES: Record<string, string> = {
+  '--- ': 'a/',
+  '+++ ': 'b/',
+}
 const GIT_LINE = /^diff --git ("(?:[^"\\]|\\.)*"|a\/.+) ("(?:[^"\\]|\\.)*"|b\/.+)$/
 const PATH_LINE = /^((?:---|\+\+\+) |(?:rename|copy) (?:from|to) )(.+)$/
 const DIFF_FLAGS = [
@@ -397,7 +401,7 @@ function leaveOutNames({
 
     const pathLine = PATH_LINE.exec(line)
 
-    const prefix = pathLine?.[1] === '--- ' ? 'a/' : pathLine?.[1] === '+++ ' ? 'b/' : ''
+    const prefix = SIDE_PREFIXES[pathLine?.[1] ?? ''] ?? ''
 
     return pathLine ? `${pathLine[1]}${shown({
       value: pathLine[2],
