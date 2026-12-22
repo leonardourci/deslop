@@ -1,51 +1,36 @@
 ---
 name: audit-tests
-description: Check changed behavior coverage and test quality without adding duplicate, trivial or implementation-shaped tests.
+description: Check that changed behavior is pinned by deterministic behavior specs, without duplicate, trivial or implementation-shaped tests.
 ---
 
 # Audit tests
 
-Map the key behaviors in the diff to the tests that protect them. Check both whether existing tests
-are sound and whether an important changed behavior is missing coverage. Follow meaningful new
-branches, failure paths and boundaries that a user or caller depends on.
+Audit the tests this change adds or edits and the existing tests of the code it touches. Leave other tests alone.
 
-Flag a missing test only for a concrete behavior whose breakage would matter. Add no test when the
-type checker already guarantees the property, or for wiring, configuration or framework behavior.
-Do not chase coverage numbers, test trivial code or add assertions just because a line changed.
-Reading the code and tests is enough to assess the gap; never demand receipts or evidence the tool
-cannot produce.
+Map each changed behavior a user or caller depends on (a new branch, failure path or boundary) to the test that pins it. Flag a gap only when breaking it would matter. No test for what the type checker guarantees, wiring, configuration, framework behavior or trivial code, and no chasing coverage numbers. Judge from the code; don't demand evidence the tool cannot produce.
 
-Never write a test that does not exercise real behavior.
+## One spec per feature
 
-Prefer removing unnecessary tests and folding overlapping ones to adding more, but never delete or
-weaken a test yourself: propose it as a question, with the behavior it guards and why it is not
-needed. Fold new coverage
-into the existing related test before adding a test or file: a new login field goes in the existing
-login-flow test. Add focused coverage only for a real contract, failure path or boundary that is
-otherwise unprotected.
+Each feature has one spec, a folder split by sub-behavior, that grows with it. A change edits that spec: a new login field is a case in the login spec, never a new file, a near copy, a file named after a bug or a `regressions` catch-all. Helpers define no tests.
 
-Tests are the behavior specs of the repository. Each feature has one folder of specs, even with one
-file, split by sub-behavior and never by bug. A spec says how the feature should work, end to end,
-through its real surface, and checks outcomes, never timing or internals, so a failing spec means a
-real regression. A fix edits or adds the case in its feature's spec: never create a test file named
-after a bug or a catch-all such as `regressions`. Helpers are named by what they do, live in the
-helper folders given in the test layout below and define no tests. Delete nothing by this rule alone:
-it covers the test files this change adds or edits, and older tests elsewhere stay until someone works
-on them.
+A spec drives the real surface and checks what a user gets, so it survives renames and refactors. Never assert on source text. Expected values come from the spec, a worked example or a known-good fixture, never from the code under test. A regression test fails before the fix; say whether you checked that by reading or by running it.
 
-Assert behavior through the public surface. Tests should survive renaming constants, functions and
-files, or any refactor that preserves behavior. A test that greps or reads source text to assert
-behavior proves nothing about behavior; run the code instead.
+## Deterministic
 
-Take expected values from an independent oracle: the spec, a worked example or a known-good fixture.
-Never compute them by calling the code under test or by copying its current output.
+Same result on every run, machine, order and load. Remove the cause; a retry, sleep or longer timeout only hides it.
 
-A regression test must fail before the fix. Say whether that was checked by reading the code (in a
-review) or by running the test against the old code (in a try), and never claim a run that did not
-happen.
-Remove duplicate, cosmetic and snapshot-only assertions that merely repeat the implementation. Do not
-pin private helper calls, incidental ordering or call counts unless that is the contract. Keep tests
-isolated from real accounts, user homes, shared services and unrelated work.
+- **Clock and dates.** Bad: `expect(invoice.due).toBe('2026-12-22')` after `createInvoice()`. Good: `createInvoice({ now: '2026-01-05T10:00:00Z' })`, or one shared fake clock.
+- **Time standing in for a condition.** Bad: `await sleep(500)`, or `within 2s` as the assertion. Good: `await queue.drained()`, then assert.
+- **Side effect instead of outcome.** Bad: poll the log for `sent`. Good: `expect(await outbox.get(id)).toMatchObject({ status: 'sent' })`.
+- **Shared state.** Bad: every test writes `task-1` to one server. Good: unique keys, or a scratch home per test, never a real account or user home.
+- **Order.** Bad: test B reads the card test A made. Good: B makes its own card.
+- **Randomness.** Bad: a random id decides what is asserted. Good: a fixed seed or explicit ids.
+- **Network and other people's services.** Bad: the real payment API. Good: a local fake at the app's boundary.
+- **Faking our own code.** Bad: `vi.mock('../src/billing')`, which tests the mock. Good: the real module, faking only what the app does not own.
+- **Internals or the newest instance.** Bad: a private field, or `items.at(-1)`. Good: the public surface, finding yours by the id you created.
 
-For a flaky test, find the behavior it guards, then rewrite it deterministically, or propose deleting
-it when it is unnecessary. Never use retries, sleeps or longer timeouts to make it pass.
+A test that fails once and passes again is a finding. Name the cause before calling it flaky: an app bug (race, lost input) gets fixed in the app; a test cause above gets removed from the test.
+
+## Fewer, better tests
+
+Prefer folding overlapping tests and removing needless ones to adding more. Never delete or weaken a test yourself: ask, naming the behavior it guards. Drop duplicate and snapshot-only assertions, and don't pin private calls, call counts or incidental order unless that is the contract.
