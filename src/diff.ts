@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 import { execute, git } from './process.ts'
 
 export type LineRange = {
@@ -333,10 +335,12 @@ export async function patchId({
   cwd,
   base,
   head,
+  nameless = [],
 }: {
   cwd: string
   base: string
   head: string
+  nameless?: string[]
 }) {
   const diff = await git({
     cwd,
@@ -346,14 +350,14 @@ export async function patchId({
       '--binary',
       base,
       head,
+      ...nameless.length ? [
+        '--',
+        ':(glob)**',
+        ...nameless.map(glob => `:(glob,exclude)${glob}`),
+      ] : [],
     ],
   })
-
-  if (!diff) {
-    return undefined
-  }
-
-  const id = await execute({
+  const id = diff ? (await execute({
     cwd,
     command: 'git',
     args: [
@@ -361,9 +365,65 @@ export async function patchId({
       '--verbatim',
     ],
     input: `${diff}\n`,
+  })).split(/\s/)[0] : ''
+  const contents = nameless.length ? await namelessContents({
+    cwd,
+    base,
+    head,
+    nameless,
+  }) : ''
+
+  if (!contents) {
+    return id || undefined
+  }
+
+  return `${id}+${createHash('sha1').update(contents)
+    .digest('hex')}`
+}
+
+async function namelessContents({
+  cwd,
+  base,
+  head,
+  nameless,
+}: {
+  cwd: string
+  base: string
+  head: string
+  nameless: string[]
+}) {
+  const raw = await git({
+    cwd,
+    args: [
+      'diff',
+      '--raw',
+      '-z',
+      '--no-renames',
+      '--no-abbrev',
+      base,
+      head,
+      '--',
+      ...nameless.map(glob => `:(glob)${glob}`),
+    ],
   })
 
-  return id.split(/\s/)[0] || undefined
+  const fields = raw.split('\0')
+
+  const fieldsPerEntry = 2
+
+  return fields.filter((
+    _,
+    index,
+  ) => index % fieldsPerEntry === 0 && fields[index])
+    .map((
+      entry,
+      index,
+    ) => JSON.stringify([
+      entry,
+      posix.dirname(fields[index * fieldsPerEntry + 1]),
+    ]))
+    .sort()
+    .join('\n')
 }
 
 function renderSummaries({
