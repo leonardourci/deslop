@@ -12,6 +12,7 @@ export type CliOptions = RunOptions & {
   check?: string[]
   noPrTemplate?: boolean
   machine?: boolean
+  pr?: string
 }
 const OPTION_PREFIX_LENGTH = 2
 const booleans = [
@@ -35,6 +36,7 @@ const values = [
   'config',
   'command',
   'check',
+  'pr',
 ]
 const runOptions = [
   'local',
@@ -62,6 +64,7 @@ const allowed = {
     'machine',
   ],
   status: ['publish'],
+  carry: ['pr'],
   upgrade: ['upgradeCheck'],
   stop: [],
   skill: [],
