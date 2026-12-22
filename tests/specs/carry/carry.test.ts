@@ -44,7 +44,12 @@ const carryAfter = ({
   change({ f }: { f: ReturnType<typeof createScratchRepo> }): void
   reviewed?: boolean
   prepare?({ f }: { f: ReturnType<typeof createScratchRepo> }): void
-  checks?: { id: number, name: string, status: string, conclusion: string }[]
+  checks?: {
+    id: number
+    name: string
+    status: string
+    conclusion: string
+  }[]
 }) => {
   const f = createScratchRepo({ t: t })
   prepare?.({ f })
@@ -124,25 +129,58 @@ test(
 test(
   'a failing check selected by a non-ASCII path prevents carry',
   t => {
-    const { f, result } = carryAfter({
+    const {
+      f,
+      result,
+    } = carryAfter({
       t,
       prepare: ({ f }) => {
-        f.git({ args: ['mv', 'work.txt', 'café.txt'] })
+        f.git({
+          args: [
+            'mv',
+            'work.txt',
+            'café.txt',
+          ],
+        })
         f.commit()
         f.config.kinds = [
-          { name: 'accented', match: ['café.txt'], commands: [], checks: ['Tests'] },
-          { name: 'other', match: ['**'], commands: [], checks: [] },
+          {
+            name: 'accented',
+            match: ['café.txt'],
+            commands: [],
+            checks: ['Tests'],
+          },
+          {
+            name: 'other',
+            match: ['**'],
+            commands: [],
+            checks: [],
+          },
         ]
         f.configure()
       },
-      checks: [{ id: 1, name: 'Tests', status: 'completed', conclusion: 'failure' }],
+      checks: [{
+        id: 1,
+        name: 'Tests',
+        status: 'completed',
+        conclusion: 'failure',
+      }],
       change: ({ f }) => mergeMain({
         f,
-        options: { file: 'other.txt', content: 'from main' },
+        options: {
+          file: 'other.txt',
+          content: 'from main',
+        },
       }),
     })
-    assert.match(result.stdout, /CI not green/)
-    assert.equal(successes({ f }).length, 0)
+    assert.match(
+      result.stdout,
+      /CI not green/,
+    )
+    assert.equal(
+      successes({ f }).length,
+      0,
+    )
   },
 )
 
