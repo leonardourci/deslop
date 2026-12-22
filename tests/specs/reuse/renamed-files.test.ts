@@ -51,7 +51,13 @@ const reviewNote = ({
   const f = createScratchRepo({ t: t })
 
   if (unquotedPaths) {
-    f.git({ args: ['config', 'core.quotePath', 'false'] })
+    f.git({
+      args: [
+        'config',
+        'core.quotePath',
+        'false',
+      ],
+    })
   }
 
   if (nameless) {
