@@ -409,8 +409,19 @@ async function namelessContents({
 
   const fields = raw.split('\0')
 
-  return fields.filter((_, index) => index % 2 === 0 && fields[index])
-    .map((entry, index) => JSON.stringify([entry, posix.dirname(fields[index * 2 + 1])]))
+  const fieldsPerEntry = 2
+
+  return fields.filter((
+    _,
+    index,
+  ) => index % fieldsPerEntry === 0 && fields[index])
+    .map((
+      entry,
+      index,
+    ) => JSON.stringify([
+      entry,
+      posix.dirname(fields[index * fieldsPerEntry + 1]),
+    ]))
     .sort()
     .join('\n')
 }
