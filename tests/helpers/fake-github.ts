@@ -23,12 +23,12 @@ const reply = ({ status, reason, headers = {}, body = '', error }) => {
   }
 };
 const answer = body => {
-  const etag = '"' + createHash('sha256').update(JSON.stringify(body.items)).digest('hex') + '"';
-  const headers = { 'X-Ratelimit-Limit': 5000, 'X-Ratelimit-Remaining': 4782, 'X-Ratelimit-Resource': 'core', ...(body.next ? { Link: '<' + body.next + '>; rel="next", <' + body.next + '>; rel="last"' } : {}) };
+  const etag = '"' + createHash('sha256').update(JSON.stringify(body)).digest('hex') + '"';
+  const headers = { 'X-Ratelimit-Limit': 5000, 'X-Ratelimit-Remaining': 4782, 'X-Ratelimit-Resource': 'core' };
   if (args.includes('If-None-Match: W/' + etag)) {
     reply({ status: 304, reason: 'Not Modified', headers: { Etag: etag, ...headers }, error: 'gh: HTTP 304' });
   } else {
-    reply({ status: 200, reason: 'OK', headers: { Etag: 'W/' + etag, ...headers }, body: JSON.stringify(body.items) });
+    reply({ status: 200, reason: 'OK', headers: { Etag: 'W/' + etag, ...headers, ...(body.next ? { Link: '<' + body.next + '>; rel="next", <' + body.next + '>; rel="last"' } : {}) }, body: JSON.stringify(body.items) });
   }
 };
 const refusal = s.refusal;
@@ -81,11 +81,9 @@ if (args[0] === 'pr') {
   answer({ items: { total_count: checks.length, check_runs: checks } });
 } else if (args.some(a => a.includes('/statuses?'))) {
   const second = url.includes('&page=2');
-  const minutes = (Date.now() - once('gh-first-asked', Date.now())) / 60000;
-  const statusesPage2 = minutes >= (s.statusesPage2After || 0) && s.statusesPage2;
   answer({
     items: second ? s.statusesPage2 : s.statuses || [],
-    next: !second && statusesPage2 && 'https://api.github.com/' + url + '&page=2',
+    next: !second && s.statusesPage2 && 'https://api.github.com/' + url + '&page=2',
   });
 } else if (args[0] === 'run') {
   console.log('FAIL synthetic CI failure\\nassertion failed');

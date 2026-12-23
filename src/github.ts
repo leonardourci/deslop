@@ -102,14 +102,10 @@ export async function readPages({
       ] : []),
     ],
   })
-  const next = headers.match(/^link:.*<([^>]+)>; rel="next"/im)?.[1]
-  const page = before && unchanged({ headers }) ? {
-    ...before,
-    next: /^link:/im.test(headers) ? next : before.next,
-  } : {
+  const page = before && unchanged({ headers }) ? before : {
     etag: headers.match(/^etag: (.+)$/im)?.[1],
     items: JSON.parse(body),
-    next,
+    next: headers.match(/^link:.*<([^>]+)>; rel="next"/im)?.[1],
   }
   known.set(
     path,
