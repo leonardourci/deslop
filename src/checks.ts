@@ -116,6 +116,7 @@ async function commandCheck({
       command: wrapper || invocation.command,
       args: wrapper ? [
         process.env.OTHRYS_TASK_ID || `deslop-${process.pid}`,
+        ...(input !== undefined && wrapper === defaultWrapper ? ['--stdin'] : []),
         '--',
         process.execPath,
         fileURLToPath(new URL(

@@ -1,6 +1,6 @@
 import { loadConfig, select } from '../config.ts'
 import { patchId } from '../diff.ts'
-import { github, readChecks, repository } from '../github.ts'
+import { github, readChecks, readPages, repository } from '../github.ts'
 import { DeslopError, git } from '../process.ts'
 import type { Places } from '../types.ts'
 
@@ -55,15 +55,10 @@ async function deslopPassed({
   repo: string
   commit: string
 }) {
-  const pages: Status[][] = JSON.parse(await github({
+  const pages = await readPages({
     cwd,
-    args: [
-      'api',
-      '--paginate',
-      '--slurp',
-      `repos/${repo}/commits/${commit}/statuses?per_page=100`,
-    ],
-  }))
+    path: `repos/${repo}/commits/${commit}/statuses?per_page=100`,
+  }) as Status[][]
 
   return pages.flat().find(status => status.context === 'deslop')?.state === 'success'
 }
