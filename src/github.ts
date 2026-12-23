@@ -724,7 +724,7 @@ async function ask({
   } catch (error) {
     const answer = splitAnswer({ output: isApi && error.stdout || '' })
 
-    return unchanged({ headers: answer.headers }) ? answer : await askAgain({
+    return error.code === 'COMMAND' && unchanged({ headers: answer.headers }) ? answer : await askAgain({
       error,
       headers: answer.headers,
       request: {
