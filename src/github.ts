@@ -484,7 +484,7 @@ export async function waitForChecks({
       ),
     })
 
-    done = waited() < timeoutMs && await poll()
+    done = await poll()
   }
 
   if (done) {
