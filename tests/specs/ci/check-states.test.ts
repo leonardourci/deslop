@@ -1,12 +1,12 @@
 import type { TestContext } from 'node:test'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 import { fastForwardCiWaits } from '../../helpers/fast-forward-ci-waits.ts'
 
+const LOOKUP_WHILE_WAITING = 2
 const success = {
   id: 1,
   name: 'Tests',
@@ -156,28 +156,9 @@ for (const persistent of [
     `repository lookup ${persistent ? 'outages end with a local hint' : 'failures are retried'} during CI waiting`,
     t => {
       const f = pushedRepo({ t: t })
-      const marker = join(
-        f.home,
-        'repo-lookups',
-      )
-      writeFileSync(
-        join(
-          f.bin,
-          'gh',
-        ),
-        `#!/usr/bin/env node
-const fs=require('node:fs'), marker=${JSON.stringify(marker)};
-if(process.argv[2]==='repo') {
-  const count=fs.existsSync(marker)?Number(fs.readFileSync(marker))+1:1;
-  fs.writeFileSync(marker,String(count));
-  if(${persistent}||count===2){console.error('HTTP 502: repository unavailable');process.exit(1)}
-  console.log(JSON.stringify({nameWithOwner:'example/project'}));
-} else if(process.argv[2]==='pr') process.exit(1);
-else if(process.argv.some(arg=>arg.includes('/check-runs?'))) console.log(JSON.stringify([{check_runs:[${JSON.stringify(success)}]}]));
-else console.log('[[]]');
-`,
-        { mode: 0o755 },
-      )
+      const s = f.load()
+      s.repoOutage = persistent ? 'always' : LOOKUP_WHILE_WAITING
+      f.save({ value: s })
       const result = f.call({
         args: [
           'run',
@@ -185,7 +166,6 @@ else console.log('[[]]');
           'fixture',
         ],
       })
-      assert.ok(existsSync(marker))
 
       if (!persistent) {
         passed({ result: result })

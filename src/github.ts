@@ -20,12 +20,26 @@ type CheckState = {
   state: string
   url?: string | null
 }
+type Page = {
+  etag?: string
+  items: unknown
+  next?: string
+}
+type Pages = Map<string, Page>
+type Answer = {
+  headers: string
+  body: string
+}
 
 const STATUS_POST_TIMEOUT_MS = 60000
 const REMOTE_REF_MISSING_STATUS = 2
 export const CI_TIMEOUT_MS = 3600000
 export const CI_MISSING_MS = 180000
-export const CI_POLL_MS = 15000
+export const CI_POLL_MS = 60000
+// KEEP: gh hides the reset time outside `gh api`; GitHub asks for at least a minute then.
+const UNTIMED_REFUSAL_MS = 60000
+const MILLISECONDS_PER_SECOND = 1000
+let refusedMs = 0
 const FINISHED = new Set([
   'success',
   'failure',
@@ -39,24 +53,72 @@ const FINISHED = new Set([
   'skipped',
 ])
 
+type Request = {
+  cwd: string
+  args: string[]
+  input?: string
+  timeoutMs?: number
+  once?: boolean
+}
+
 export async function github({
   cwd,
   args,
   input,
   timeoutMs,
-}: {
-  cwd: string
-  args: string[]
-  input?: string
-  timeoutMs?: number
-}) {
-  return await execute({
+  once,
+}: Request) {
+  return (await ask({
     cwd,
-    command: 'gh',
     args,
     input,
     timeoutMs,
+    once,
+  })).body
+}
+
+export async function readPages({
+  cwd,
+  path,
+  known = new Map(),
+}: {
+  cwd: string
+  path: string
+  known?: Pages
+}): Promise<unknown[]> {
+  const before = known.get(path)
+  const {
+    headers,
+    body,
+  } = await ask({
+    cwd,
+    args: [
+      'api',
+      path,
+      ...(before?.etag ? [
+        '--header',
+        `If-None-Match: ${before.etag}`,
+      ] : []),
+    ],
   })
+  const page = before && unchanged({ headers }) ? before : {
+    etag: headers.match(/^etag: (.+)$/im)?.[1],
+    items: JSON.parse(body),
+    next: headers.match(/^link:.*<([^>]+)>; rel="next"/im)?.[1],
+  }
+  known.set(
+    path,
+    page,
+  )
+
+  return [
+    page.items,
+    ...(page.next ? await readPages({
+      cwd,
+      path: page.next,
+      known,
+    }) : []),
+  ]
 }
 
 export async function remoteHead({
@@ -375,7 +437,9 @@ export async function waitForChecks({
   missingMs?: number
 }) {
   const started = Date.now()
-  const deadline = started + timeoutMs
+  const refusedBefore = refusedMs
+  const waited = () => Date.now() - started - (refusedMs - refusedBefore)
+  const known: Pages = new Map()
   let checks: CheckState[] = names.map(name => ({
     name,
     state: 'missing',
@@ -391,12 +455,13 @@ export async function waitForChecks({
         head,
         names,
         repo,
+        known,
       })
       lastError = null
 
       return checksFinished({
         checks,
-        started,
+        waitedMs: waited(),
         missingMs,
       })
     } catch (error) {
@@ -408,15 +473,16 @@ export async function waitForChecks({
     return false
   }
 
-  let done = false
+  let done = await poll()
 
-  while (!done && Date.now() < deadline) {
-    done = await poll()
-    await pollDelay({
-      done,
-      pollMs,
-      deadline,
+  while (!done && waited() < timeoutMs) {
+    await pause({
+      ms: Math.min(
+        pollMs,
+        timeoutMs - waited(),
+      ),
     })
+    done = await poll()
   }
 
   if (done) {
@@ -487,48 +553,29 @@ export async function readChecks({
   head,
   names,
   repo,
+  known,
 }: {
   cwd: string
   head: string
   names: string[]
   repo?: string
+  known?: Pages
 }) {
   repo ||= await repository({ cwd })
-  const [
-    runs,
-    statuses,
-  ] = await Promise.allSettled([
-    github({
-      cwd,
-      args: [
-        'api',
-        '--paginate',
-        '--slurp',
-        `repos/${repo}/commits/${head}/check-runs?per_page=100`,
-      ],
-    }),
-    github({
-      cwd,
-      args: [
-        'api',
-        '--paginate',
-        '--slurp',
-        `repos/${repo}/commits/${head}/statuses?per_page=100`,
-      ],
-    }),
-  ])
-
-  if (runs.status === 'rejected') {
-    throw runs.reason
-  }
-
-  if (statuses.status === 'rejected') {
-    throw statuses.reason
-  }
+  const runs = await readPages({
+    cwd,
+    path: `repos/${repo}/commits/${head}/check-runs?per_page=100`,
+    known,
+  }) as { check_runs: CheckRun[] }[]
+  const statuses = await readPages({
+    cwd,
+    path: `repos/${repo}/commits/${head}/statuses?per_page=100`,
+    known,
+  }) as CommitStatus[][]
 
   return checkStates({
-    runs: JSON.parse(runs.value).flatMap(page => page.check_runs),
-    statuses: JSON.parse(statuses.value).flat(),
+    runs: runs.flatMap(page => page.check_runs),
+    statuses: statuses.flat(),
     names,
   })
 }
@@ -614,11 +661,11 @@ function rethrowInterruption({ error }) {
 
 function checksFinished({
   checks,
-  started,
+  waitedMs,
   missingMs,
 }: {
   checks: CheckState[]
-  started: number
+  waitedMs: number
   missingMs: number
 }) {
   if (
@@ -641,7 +688,7 @@ function checksFinished({
   }
 
   if (
-    Date.now() - started >= missingMs &&
+    waitedMs >= missingMs &&
         checks.some(check => check.state === 'missing')
   ) {
     return true
@@ -650,28 +697,123 @@ function checksFinished({
   return false
 }
 
-async function pollDelay({
-  done,
-  pollMs,
-  deadline,
-}: {
-  done: boolean
-  pollMs: number
-  deadline: number
-}) {
-  if (done) {
-    return
-  }
+async function ask({
+  args,
+  once,
+  ...options
+}: Request): Promise<Answer> {
+  const isApi = args[0] === 'api'
 
   try {
+    const output = await execute({
+      ...options,
+      command: 'gh',
+      args: isApi ? [
+        'api',
+        '--include',
+        ...args.slice(1),
+      ] : args,
+    })
+
+    return isApi ? splitAnswer({ output }) : {
+      headers: '',
+      body: output,
+    }
+  } catch (error) {
+    const answer = splitAnswer({ output: isApi && error.stdout || '' })
+
+    return unchanged({ headers: answer.headers }) ? answer : await askAgain({
+      error,
+      headers: answer.headers,
+      request: {
+        ...options,
+        args,
+        once,
+      },
+    })
+  }
+}
+
+function splitAnswer({ output }: { output: string }) {
+  const [
+    headers,
+    ...body
+  ] = output.replaceAll(
+    '\r\n',
+    '\n',
+  ).split('\n\n')
+
+  return {
+    headers,
+    body: body.join('\n\n'),
+  }
+}
+
+function unchanged({ headers }: { headers: string }) {
+  return /^HTTP\S* 304/.test(headers)
+}
+
+function refusalMs({
+  error,
+  headers,
+}: {
+  error: Error & { stderr?: string }
+  headers: string
+}) {
+  const seconds = ({ name }: { name: string }) => Number(headers.match(new RegExp(
+    `^${name}: (\\d+)$`,
+    'im',
+  ))?.[1] ?? NaN) * MILLISECONDS_PER_SECOND
+  const refused = /^HTTP\S* (403|429)/.test(headers)
+  const retryAfter = seconds({ name: 'retry-after' })
+  const reset = seconds({ name: 'x-ratelimit-reset' })
+
+  if (refused && retryAfter >= 0) {
+    return retryAfter
+  }
+
+  if (refused && seconds({ name: 'x-ratelimit-remaining' }) === 0 && reset) {
+    return Math.max(
+      0,
+      reset - Date.now(),
+    )
+  }
+
+  return /rate limit/i.test(error.stderr) ? UNTIMED_REFUSAL_MS : undefined
+}
+
+async function askAgain({
+  error,
+  headers,
+  request,
+}: {
+  error: Error & { stderr?: string }
+  headers: string
+  request: Request
+}): Promise<Answer> {
+  const refusal = refusalMs({
+    error,
+    headers,
+  })
+
+  if (refusal === undefined || request.once) {
+    throw error
+  }
+
+  // KEEP: the extra second covers a clock slightly ahead of GitHub's.
+  const ms = refusal + MILLISECONDS_PER_SECOND
+  const started = Date.now()
+  process.stderr.write(`GitHub refused: rate limit; asking again at ${new Date(started + ms).toISOString()}\n`)
+  await pause({ ms })
+  refusedMs += Date.now() - started
+
+  return await ask(request)
+}
+
+async function pause({ ms }: { ms: number }) {
+  try {
     await delay(
-      Math.min(
-        pollMs,
-        Math.max(
-          0,
-          deadline - Date.now(),
-        ),
-      ),
+      ms,
       undefined,
       {
         signal: interruptionSignal(),
@@ -682,7 +824,7 @@ async function pollDelay({
 
     throw new DeslopError(
       'COMMAND_INTERRUPTED',
-      'CI wait interrupted',
+      'GitHub wait interrupted',
     )
   }
 }

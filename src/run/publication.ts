@@ -49,6 +49,7 @@ function assertPrBodyError({ error }: { error: Error & { code?: string } }) {
   if (![
     'COMMAND',
     'COMMAND_TIMEOUT',
+    'COMMAND_INTERRUPTED',
     'ENOENT',
   ].includes(error.code)) {
     throw error
@@ -221,8 +222,10 @@ async function applyUnchangedPrBody({
     bodyFile,
     data.prBody.suggested,
   )
+  // KEEP: the body may change while a refusal is waited out, so a refused edit is not repeated.
   await github({
     cwd,
+    once: true,
     args: [
       'pr',
       'edit',
