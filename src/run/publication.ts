@@ -49,7 +49,6 @@ function assertPrBodyError({ error }: { error: Error & { code?: string } }) {
   if (![
     'COMMAND',
     'COMMAND_TIMEOUT',
-    'COMMAND_INTERRUPTED',
     'ENOENT',
   ].includes(error.code)) {
     throw error
