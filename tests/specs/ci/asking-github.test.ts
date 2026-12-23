@@ -137,6 +137,19 @@ test(
   },
 )
 
+test('a new second page is followed when the first page is unchanged', t => {
+  const { result } = waitingRun({
+    t,
+    state: {
+      checks: [],
+      statuses: [{ id: 2, context: 'Other', state: 'success' }],
+      statusesPage2: [{ id: 1, context: 'Tests', state: 'success' }],
+      statusesPage2After: 1,
+    },
+  })
+  passed({ result })
+})
+
 for (const [
   title,
   refusal,
