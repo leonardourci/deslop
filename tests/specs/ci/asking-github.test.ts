@@ -307,7 +307,7 @@ test(
         return existsSync(join(
           f.home,
           'gh-answers.log',
-        ))
+        )) && githubAnswers({ f }).some(({ status }) => status === FORBIDDEN)
       },
     })
     passed({ result: f.call({ args: ['stop'] }) })

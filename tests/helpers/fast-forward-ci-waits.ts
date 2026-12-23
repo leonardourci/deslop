@@ -21,7 +21,6 @@ export function fastForwardCiWaits({
     skippedFile,
     '0',
   )
-  // KEEP: child processes read the skipped time, so the fake GitHub shares deslop's clock.
   writeFileSync(
     preload,
     `const fs=require('node:fs'),file=${JSON.stringify(skippedFile)};
@@ -30,5 +29,5 @@ Date.now=()=>now()+skipped;
 timers.setTimeout=(ms,value,options)=>{skipped+=ms*${speed};fs.writeFileSync(file,String(skipped));return pause(1,value,options)};
 require('node:module').syncBuiltinESMExports();`,
   )
-  f.env.NODE_OPTIONS = `${f.env.NODE_OPTIONS} --require=${preload}`
+  f.env.NODE_OPTIONS = `${f.env.NODE_OPTIONS || ''} --require=${preload}`
 }

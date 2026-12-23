@@ -779,7 +779,7 @@ function refusalMs({
     )
   }
 
-  return /rate limit/i.test(error.stderr) ? UNTIMED_REFUSAL_MS : undefined
+  return /^HTTP\S* 429/.test(headers) || /rate limit/i.test(error.stderr) ? UNTIMED_REFUSAL_MS : undefined
 }
 
 async function askAgain({
