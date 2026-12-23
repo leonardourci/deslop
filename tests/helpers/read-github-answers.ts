@@ -11,6 +11,9 @@ export const githubAnswers = ({ f }: { f: ReturnType<typeof createScratchRepo> }
     'gh-answers.log',
   ),
   'utf8',
-).trim()
-  .split('\n')
+).split('\n')
+  .slice(
+    0,
+    -1,
+  )
   .map(line => JSON.parse(line))
