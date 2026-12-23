@@ -39,6 +39,7 @@ export const CI_POLL_MS = 60000
 // KEEP: gh hides the reset time outside `gh api`; GitHub asks for at least a minute then.
 const UNTIMED_REFUSAL_MS = 60000
 const MILLISECONDS_PER_SECOND = 1000
+const GITHUB_CLOCK_SKEW_MS = 1000
 let refusedMs = 0
 const FINISHED = new Set([
   'success',
@@ -482,6 +483,9 @@ export async function waitForChecks({
         timeoutMs - waited(),
       ),
     })
+    if (waited() >= timeoutMs) {
+      break
+    }
     done = await poll()
   }
 
@@ -800,8 +804,7 @@ async function askAgain({
     throw error
   }
 
-  // KEEP: the extra second covers a clock slightly ahead of GitHub's.
-  const ms = refusal + MILLISECONDS_PER_SECOND
+  const ms = refusal + GITHUB_CLOCK_SKEW_MS
   const started = Date.now()
   process.stderr.write(`GitHub refused: rate limit; asking again at ${new Date(started + ms).toISOString()}\n`)
   await pause({ ms })
