@@ -142,8 +142,12 @@ test('a new second page is followed when the first page is unchanged', t => {
     t,
     state: {
       checks: [],
-      statuses: [{ id: 2, context: 'Other', state: 'success' }],
-      statusesPage2: [{ id: 1, context: 'Tests', state: 'success' }],
+      statuses: [
+        { id: 2, context: 'Other', state: 'success' },
+      ],
+      statusesPage2: [
+        { id: 1, context: 'Tests', state: 'success' },
+      ],
       statusesPage2After: 1,
     },
   })
