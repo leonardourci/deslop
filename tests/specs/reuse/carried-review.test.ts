@@ -83,6 +83,13 @@ test(
       f.runs().at(-1).review.reusedFrom,
       reviewed,
     )
+    assert.deepEqual(
+      f.runs().at(-1).reviewedBy,
+      {
+        provider: 'fixture',
+        basis: 'opened: work.txt',
+      },
+    )
     passed({ result: f.call({ args: ['status'] }) })
     passed({
       result: f.call({
