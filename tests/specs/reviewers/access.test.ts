@@ -9,7 +9,19 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { realCodex } from '../../helpers/find-real-codex.ts'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
-import { passed } from '../../helpers/run-deslop.ts'
+import { answer } from '../../helpers/answer-question.ts'
+import { asked, passed, runDeslop } from '../../helpers/run-deslop.ts'
+
+const filesystemRules = ({ args }: { args: string[] }): Record<string, string> =>
+  JSON.parse(args.find(arg => arg.startsWith('permissions.deslop.filesystem='))
+    .replace(
+      'permissions.deslop.filesystem=',
+      '',
+    )
+    .replaceAll(
+      '"=',
+      '":',
+    ))
 
 function reviewedBy({
   t,
@@ -64,13 +76,6 @@ function reviewedBy({
       'main',
     ],
   })
-  writeFileSync(
-    join(
-      f.root,
-      '.env',
-    ),
-    'TOKEN=fixture',
-  )
   symlinkSync(
     f.home,
     join(
@@ -79,8 +84,36 @@ function reviewedBy({
     ),
   )
   f.commit()
+  f.git({
+    args: [
+      'switch',
+      'main',
+    ],
+  })
+  const home = realpathSync(f.home)
+  const root = join(
+    home,
+    'linked',
+  )
+  f.git({
+    args: [
+      'worktree',
+      'add',
+      root,
+      'change',
+    ],
+  })
+  writeFileSync(
+    join(
+      root,
+      '.env',
+    ),
+    'TOKEN=fixture',
+  )
   passed({
-    result: f.call({
+    result: runDeslop({
+      cwd: root,
+      env: f.env,
       args: [
         'run',
         '--reviewer',
@@ -93,7 +126,8 @@ function reviewedBy({
   return {
     f,
     args: args as string[],
-    root: realpathSync(f.root),
+    home,
+    root,
   }
 }
 
@@ -101,22 +135,14 @@ test(
   'a Codex review reads the repository with its shell but writes only the files the review covers',
   t => {
     const {
-      f,
       args,
+      home,
       root,
     } = reviewedBy({
       t,
       reviewer: 'codex',
     })
-    const rules = JSON.parse(args.find(arg => arg.startsWith('permissions.deslop.filesystem='))
-      .replace(
-        'permissions.deslop.filesystem=',
-        '',
-      )
-      .replaceAll(
-        '"=',
-        '":',
-      ))
+    const rules = filesystemRules({ args })
     const writable = Object.keys(rules).filter(path => rules[path] === 'write')
     assert.deepEqual(
       writable.filter(path => path.startsWith(root)).sort(),
@@ -133,24 +159,40 @@ test(
         '',
       )),
     )
+    const [
+      findingsFile,
+      ...others
+    ] = writable.filter(path => !path.startsWith(root))
     assert.match(
-      writable.find(path => !path.startsWith(root)),
+      findingsFile,
       /\/reviews\/change\/[\d-]+\.json$/,
+    )
+    assert.deepEqual(
+      others,
+      [],
     )
     assert.equal(
       rules[root],
       'read',
     )
-    assert.equal(
-      rules[join(
-        root,
-        '.git',
-      )],
-      'read',
+    assert.deepEqual(
+      Object.keys(rules).filter(path => rules[path] === 'read' && path.startsWith(home) && !path.startsWith(root))
+        .sort(),
+      [
+        join(
+          home,
+          'bin',
+          'codex',
+        ),
+        join(
+          home,
+          'repo',
+          '.git',
+        ),
+      ],
     )
 
     for (const path of [
-      f.home,
       join(
         root,
         '.env',
@@ -166,7 +208,6 @@ test(
     }
 
     for (const setting of [
-      'permissions.deslop.extends=":read-only"',
       'permissions.deslop.network.enabled=false',
       'shell_environment_policy={inherit="core",set={GIT_CONFIG_GLOBAL="/dev/null"}}',
       'features.apps=false',
@@ -180,7 +221,7 @@ test(
       )
     }
 
-    assert.ok(!args.some(arg => /shell_tool=false/.test(arg)))
+    assert.ok(!args.some(arg => /shell_tool=false|permissions\.deslop\.extends/.test(arg)))
   },
 )
 
@@ -275,13 +316,13 @@ test(
 const attempt = work => { try { work(); return true } catch { return false } };
 const results = {
   readsUnchangedFile: attempt(() => fs.readFileSync('base.txt')),
-  readsHistory: attempt(() => require('node:child_process').execFileSync('git', ['log', '--oneline'])),
+  readsHistory: attempt(() => require('node:child_process').execSync('git log --oneline')),
   writesChangedFile: attempt(() => fs.appendFileSync('work.txt', '')),
   addsTest: attempt(() => fs.writeFileSync('tests/specs/work/new.test.js', '')),
   writesFindings: attempt(() => fs.appendFileSync(${JSON.stringify(findingsFile)}, '')),
   writesUnchangedFile: attempt(() => fs.appendFileSync('base.txt', '')),
   addsSource: attempt(() => fs.writeFileSync('new.js', '')),
-  writesGit: attempt(() => fs.writeFileSync('.git/new', '')),
+  writesGit: attempt(() => fs.writeFileSync('../repo/.git/new', '')),
   readsIgnoredEnv: attempt(() => fs.readFileSync('.env')),
   readsHome: attempt(() => fs.readFileSync(${JSON.stringify(join(
     f.home,
@@ -338,6 +379,61 @@ socket.on('error', () => done(false));`
         writesTemporary: false,
         network: false,
       },
+    )
+  },
+)
+
+test(
+  'an answer about a file outside the branch lets Codex edit that file',
+  t => {
+    const f = createScratchRepo({ t: t })
+    f.save({
+      value: {
+        ...f.load(),
+        actions: [
+          { findings: 'Question [later] base.txt:1: Update the base value?\n' },
+          { files: { 'base.txt': 'updated' } },
+        ],
+      },
+    })
+    asked({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'codex',
+        ],
+      }),
+    })
+    answer({
+      f,
+      number: 1,
+      text: 'yes, update it',
+    })
+    passed({
+      result: f.call({
+        args: [
+          'answer',
+          '--reviewer',
+          'codex',
+        ],
+      }),
+    })
+    const base = join(
+      realpathSync(f.root),
+      'base.txt',
+    )
+    const [
+      reviewRules,
+      answerRules,
+    ] = f.load().calls.map(({ args }) => filesystemRules({ args }))
+    assert.equal(
+      reviewRules[base],
+      undefined,
+    )
+    assert.equal(
+      answerRules[base],
+      'write',
     )
   },
 )

@@ -67,7 +67,7 @@ Local checks run in order on the evolving tree. After each command, deslop commi
 
 ## Complete reviews
 
-A review (`run`, `clean` and the second review of `reReview`) counts only when the reviewer ends the findings file with the line `Review complete: yes`. `Review complete: no, <reason>`, or no such line, means the review did not happen, whatever the last message says. Deslop takes the line out of the findings.
+A review (`run`, `clean` and the second review of `reReview`) counts only when the reviewer ends the findings file with the line `Review complete: yes`. `Review complete: no, <reason>`, a yes followed by a condition, or no such line, means the review did not happen, whatever the last message says. Deslop takes the line out of the findings.
 
 After an incomplete review, deslop discards that reviewer's edits, keeps its text in the record's `incompleteReviews` (`provider`, `model`, `reason`, `findings`) and asks one other reviewer, once: the next one in the reviewer list, otherwise Claude or Codex, whichever is installed. The replacement uses its own model settings and does not see the unfinished findings. If it does not complete either, or no other reviewer is installed, the run ends red with `REVIEW_INCOMPLETE`, which names each reviewer and its reason, before any check runs.
 
@@ -75,10 +75,10 @@ A complete review sets `reviewedBy` (`provider` and `model`) in the record and t
 
 ## Reviewer access
 
-Outside try turns Codex has its shell inside a permission profile based on `:read-only`:
+Outside try turns Codex has its shell inside a permission profile that allows only what it names:
 
-- It reads the repository and its git metadata. It cannot read ignored or untracked paths, the rest of the home folder or the temporary folders. The one exception is the installed Codex program, which its edit tool starts again.
-- It writes the files the review covers, the folders that already hold tests, and the findings file. `clean` adds the folders of the given files. Edit scope then applies to what it wrote.
+- It reads the repository, its git metadata, the platform's `:minimal` paths and the usual folders of installed tools (Homebrew, `/usr/local` and Xcode on macOS, without their `var` data), plus the installed Codex program, which its edit tool starts again. Everything else is closed, including ignored and untracked paths, the rest of the home folder and the temporary folders.
+- It writes the files the review covers, the folders that already hold tests, and the findings file. `clean` adds the folders of the given files, and `answer` the files of the answered questions. Edit scope then applies to what it wrote.
 - It has no network. Its commands get only the core environment variables, and git reads no global configuration.
 - In every turn, apps (connectors), plugins, web search, image generation, sub-agents and the user's skills are off. Apps reach the network outside the sandbox, and the rest only makes each call longer.
 

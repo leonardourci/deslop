@@ -71,6 +71,7 @@ export async function agentEdits({
     cwd: places.root,
     base,
     paths,
+    wholeFiles: questions.wholeFiles,
     config,
   })
   const projectRoot = `\nProject root: ${places.root}\n`
@@ -216,7 +217,7 @@ export async function agentEdits({
   return result.session
 }
 
-export async function reviewEdits(turn: Parameters<typeof agentEdits>[0]) {
+export async function reviewEdits({ ...turn }: Parameters<typeof agentEdits>[0]) {
   try {
     return await agentEdits(turn)
   } catch (error) {

@@ -57,6 +57,11 @@ for (const {
       first: { complete: 'Review complete: no, the shell was refused' },
       reason: 'the shell was refused',
     },
+    {
+      name: 'adds a condition to its yes',
+      first: { complete: 'Review complete: yes, except the files I could not open' },
+      reason: 'except the files I could not open',
+    },
   ]) {
   test(
     `a reviewer that ${name} is replaced by the other one`,

@@ -1,5 +1,4 @@
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, resolve, relative, sep } from 'node:path'
 import { git, DeslopError } from './process.ts'
 import { testFile } from './instructions.ts'
@@ -11,6 +10,16 @@ const INSTRUCTION_ROOTS = [
   '.codex',
   'skills',
 ]
+const TOOL_FOLDERS = {
+  '/opt': 'read',
+  '/opt/homebrew/var': 'deny',
+  '/usr/local': 'read',
+  '/usr/local/var': 'deny',
+  '/Applications/Xcode.app': 'read',
+  '/Library/Developer': 'read',
+  '/private/var/db/xcode_select_link': 'read',
+  '/private/var/select': 'read',
+}
 const TEST_FOLDER = /^(?:.*?\/)??(?:tests?|__tests__|specs?)(?=\/)/
 const split = ({ value }: { value: string }) => value.split('\0').filter(Boolean)
 
@@ -98,11 +107,13 @@ export async function reviewScope({
   cwd,
   base,
   paths,
+  wholeFiles = [],
   config,
 }: {
   cwd: string
   base: string
   paths?: string[]
+  wholeFiles?: string[]
   config: Config
 }) {
   const [
@@ -224,7 +235,10 @@ export async function reviewScope({
   return {
     writable: writablePaths({
       cwd,
-      covered: split({ value: diff }),
+      covered: [
+        ...split({ value: diff }),
+        ...wholeFiles,
+      ],
       tracked: [...trackedFiles],
       configured,
       newSources: Boolean(paths),
@@ -353,9 +367,10 @@ function reviewRules({
 }) {
   return Object.fromEntries([
     [
-      homedir(),
-      'deny',
+      ':minimal',
+      'read',
     ],
+    ...Object.entries(TOOL_FOLDERS).filter(([path]) => existsSync(path)),
     [
       program.endsWith('.js') ? dirname(dirname(program)) : program,
       'read',

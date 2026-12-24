@@ -178,10 +178,11 @@ export function reviewPrompt({
 
 export function readCompletion({ findings }: { findings: string }) {
   const last = [...findings.matchAll(COMPLETE_LINE)].at(-1)
+  const remark = last?.[2].trim()
 
   return {
-    complete: last?.[1].toLowerCase() === 'yes',
-    reason: last?.[2].trim() || (last ? 'it gave no reason' : 'it left no "Review complete" line in the findings file'),
+    complete: last?.[1].toLowerCase() === 'yes' && !remark,
+    reason: remark || (last ? 'it gave no reason' : 'it left no "Review complete" line in the findings file'),
     findings: findings.replace(
       COMPLETE_LINE,
       '',
@@ -364,8 +365,10 @@ export async function review({
         'approval_policy="never"',
         '-c',
         'default_permissions="deslop"',
-        '-c',
-        `permissions.deslop.extends=${tryDir ? '":workspace"' : '":read-only"'}`,
+        ...(tryDir ? [
+          '-c',
+          'permissions.deslop.extends=":workspace"',
+        ] : []),
         '-c',
         `permissions.deslop.network.enabled=${Boolean(tryDir)}`,
         '-c',
