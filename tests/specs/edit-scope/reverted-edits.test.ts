@@ -10,6 +10,8 @@ const IMPORT_END = 2
 const EARLY_LINE = 8
 const BRANCH_LINE = 15
 const LATE_LINE = 30
+const FIXED_NEIGHBOUR = 17
+const OLD_NEIGHBOUR = 18
 
 test(
   'fixes in files the PR touches keep the outside lines they need; new tests are fixes',
@@ -253,14 +255,16 @@ test(
       IMPORT_END,
       0,
       '  second,',
-    ).with(BRANCH_LINE + 2, 'fixed(adjacent)')
+    )
+      .with(FIXED_NEIGHBOUR, 'fixed(adjacent)')
     const cleaned = kept.with(
       EARLY_LINE,
       'tidied(early)',
     ).with(
       LATE_LINE,
       'tidied(late)',
-    ).with(BRANCH_LINE + 3, 'tidied(adjacent)')
+    )
+      .with(OLD_NEIGHBOUR, 'tidied(adjacent)')
     f.save({
       value: {
         ...f.load(),
@@ -307,6 +311,80 @@ test(
     assert.deepEqual(
       read(),
       cleaned,
+    )
+  },
+)
+
+test(
+  'a reverted edit beside blank lines is saved whole, so apply works',
+  t => {
+    const f = createScratchRepo({ t: t })
+    const file = join(
+      f.root,
+      'other.js',
+    )
+    f.git({
+      args: [
+        'switch',
+        'main',
+      ],
+    })
+    writeFileSync(
+      file,
+      'old()\n\n\n\nend()\n',
+    )
+    f.commit()
+    f.git({
+      args: [
+        'switch',
+        'change',
+      ],
+    })
+    f.git({
+      args: [
+        'rebase',
+        'main',
+      ],
+    })
+    f.save({
+      value: {
+        ...f.load(),
+        actions: [{ files: { 'other.js': 'tidied()\n\n\n\nend()\n' } }],
+      },
+    })
+    asked({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    answer({
+      f,
+      number: 1,
+      text: 'apply',
+    })
+    passed({
+      result: f.call({
+        args: [
+          'answer',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    assert.equal(
+      readFileSync(
+        file,
+        'utf8',
+      ),
+      'tidied()\n\n\n\nend()\n',
+    )
+    assert.equal(
+      f.load().calls.length,
+      1,
     )
   },
 )

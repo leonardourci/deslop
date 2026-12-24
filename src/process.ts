@@ -37,6 +37,7 @@ export async function execute({
   timeoutCode = 'COMMAND_TIMEOUT',
   timeoutStart,
   finishOnStop = false,
+  keepEnd = false,
 }: {
   command: string
   args?: string[]
@@ -48,6 +49,7 @@ export async function execute({
   timeoutCode?: string
   timeoutStart?: string
   finishOnStop?: boolean
+  keepEnd?: boolean
 }): Promise<string> {
   return await new Promise((
     resolve,
@@ -297,7 +299,7 @@ export async function execute({
           return
         }
 
-        resolve(stdout.trimEnd())
+        resolve(keepEnd ? stdout : stdout.trimEnd())
       },
     )
     child.stdin.on(
@@ -318,16 +320,19 @@ export async function git({
   cwd,
   args,
   finishOnStop,
+  keepEnd,
 }: {
   cwd: string
   args: string[]
   finishOnStop?: boolean
+  keepEnd?: boolean
 }) {
   return await execute({
     cwd,
     command: 'git',
     args,
     finishOnStop,
+    keepEnd,
   })
 }
 

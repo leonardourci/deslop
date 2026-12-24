@@ -58,7 +58,13 @@ export async function prRegion({
   return region
 }
 
-function workingHunks({ diff, linesOnly }: { diff: string; linesOnly: boolean }) {
+function workingHunks({
+  diff,
+  linesOnly,
+}: {
+  diff: string
+  linesOnly: boolean
+}) {
   const files = new Map<string, Hunk[]>()
   let current: Hunk[] | undefined
 
@@ -88,16 +94,16 @@ function workingHunks({ diff, linesOnly }: { diff: string; linesOnly: boolean })
     }
   })
 
-  if (linesOnly) {
-    for (const [path, hunks] of files) {
-      files.set(path, hunks.flatMap(splitReplacements))
-    }
-  }
-
-  return files
+  return linesOnly ? new Map([...files].map(([
+    path,
+    hunks,
+  ]) => [
+    path,
+    hunks.flatMap(hunk => splitReplacements({ hunk })),
+  ])) : files
 }
 
-function splitReplacements(hunk: Hunk): Hunk[] {
+function splitReplacements({ hunk }: { hunk: Hunk }): Hunk[] {
   const header = hunk.lines[0].match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/)
   const added = Number(header?.[2] ?? 1)
   const removedLines = hunk.lines.slice(1).filter(line => line.startsWith('-'))
@@ -109,7 +115,10 @@ function splitReplacements(hunk: Hunk): Hunk[] {
     return [hunk]
   }
 
-  return removedLines.map((line, index) => ({
+  return removedLines.map((
+    line,
+    index,
+  ) => ({
     start: hunk.start + index,
     removed: 1,
     lines: [
@@ -171,7 +180,10 @@ export async function enforceEditScope({
   const revert: Revert[] = []
   const outsideLines: string[] = []
 
-  workingHunks({ diff, linesOnly }).forEach((
+  workingHunks({
+    diff,
+    linesOnly,
+  }).forEach((
     hunks,
     path,
   ) => {
@@ -276,7 +288,12 @@ function onlyImports({
   path: string
   hunk: Hunk
 }) {
-  if (hunk.removed) {
+  const removed = hunk.lines.filter(line => line.startsWith('-'))
+  const added = hunk.lines.slice(1).filter(line => line.startsWith('+'))
+    .join('\n')
+
+  if (removed.some(line =>
+    !IMPORT_LINE.test(line.slice(1)) || line.match(/[\w$]+/g).some(word => !added.includes(word)))) {
     return false
   }
 
@@ -290,7 +307,10 @@ function onlyImports({
   const written = Number(hunk.lines[0].match(/ \+(\d+)/)[1])
   const changed = hunk.lines.slice(1).filter(line => /^[-+]/.test(line))
     .map(line => line.slice(1))
-  const before = lines.slice(0, written - 1)
+  const before = lines.slice(
+    0,
+    written - 1,
+  )
   const opening = before.findLastIndex(line => /^\s*import\s+(?:type\s+)?\{/.test(line))
   const insideImports = opening >= 0 && !before.slice(opening + 1).some(line => /^\s*\}/.test(line))
 
@@ -341,6 +361,7 @@ async function revertHunks({
       '--',
       path,
     ],
+    keepEnd: true,
   })
   writeFileSync(
     file,
@@ -359,7 +380,7 @@ async function revertHunks({
   return {
     path,
     reason,
-    patch: `${patch}\n`,
+    patch,
   }
 }
 
@@ -390,6 +411,7 @@ async function revertFile({
       '--',
       path,
     ],
+    keepEnd: true,
   })
 
   if (untracked) {
@@ -424,7 +446,7 @@ async function revertFile({
   return {
     path,
     reason,
-    patch: `${patch}\n`,
+    patch,
   }
 }
 
