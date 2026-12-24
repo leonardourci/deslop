@@ -4,7 +4,7 @@ import { commitStatus, github, repository } from '../github.ts'
 import { optionalGit } from '../git.ts'
 import { costLine } from '../cost.ts'
 import { reviewerName } from '../review.ts'
-import type { Config, RunData } from '../types.ts'
+import type { Check, Config, RunData } from '../types.ts'
 
 const MAX_SUMMARY_LINES = 20
 
@@ -57,6 +57,14 @@ function assertPrBodyError({ error }: { error: Error & { code?: string } }) {
   }
 }
 
+function checkOutcome({ check }: { check: Check }) {
+  if (check.pending) {
+    return 'pending'
+  }
+
+  return check.ok ? 'pass' : 'fail'
+}
+
 export function printSummary({
   data,
   path,
@@ -85,7 +93,7 @@ export function printSummary({
   }
 
   for (const check of data.checks) {
-    console.log(`check: ${check.name} ${check.ok ? 'pass' : 'fail'}`)
+    console.log(`check: ${check.name} ${checkOutcome({ check })}`)
   }
 
   if (data.try) {

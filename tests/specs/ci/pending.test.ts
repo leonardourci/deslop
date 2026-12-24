@@ -177,7 +177,7 @@ for (const {
       assert.ok(ended.stderr.includes(`: ${waiting}. Nothing failed.`))
       assert.match(
         ended.stdout,
-        /^verdict: pending$/m,
+        /^verdict: pending\n(?:.*\n)*check: Tests pending$/m,
       )
       assert.deepEqual(
         statuses({ f }),
