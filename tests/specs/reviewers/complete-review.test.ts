@@ -67,6 +67,11 @@ for (const {
       first: { complete: 'Review complete: yes, except the files I could not open' },
       reason: 'except the files I could not open',
     },
+    {
+      name: 'continues writing after saying it is complete',
+      first: { complete: 'Review complete: yes, opened: work.txt\nI could not finish the remaining files' },
+      reason: 'opened: work.txt',
+    },
   ]) {
   test(
     `a reviewer that ${name} is replaced by the other one`,

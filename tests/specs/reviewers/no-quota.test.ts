@@ -150,3 +150,24 @@ test(
     )
   },
 )
+
+test(
+  'a failed try reviewer does not leave an unfixed result for its replacement',
+  t => {
+    const f = createScratchRepo({ t })
+    f.config.kinds[0].try = 'code'
+    f.configure()
+    f.commit()
+    f.save({
+      value: {
+        ...f.load(),
+        actions: [
+          {},
+          { unfixed: 'unfinished attempt', exit: 1 },
+          {},
+        ],
+      },
+    })
+    passed({ result: run({ f }) })
+  },
+)

@@ -1,6 +1,6 @@
-import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { delimiter, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { dirtyPaths, gitState } from './git.ts'
 import { discardEdits } from './run/git.ts'
 import { execute, DeslopError } from './process.ts'
@@ -195,7 +195,7 @@ export function readCompletion({ findings }: { findings: string }) {
 
   return {
     stopped: Boolean(last) && !finished,
-    complete: finished && REVIEW_BASIS.test(remark),
+    complete: finished && REVIEW_BASIS.test(remark) && !findings.slice(last.index + last[0].length).trim(),
     basis: remark,
     reason: remark || missingRemark({
       found: Boolean(last),
@@ -629,6 +629,10 @@ export async function review({
 
       if (provider !== providers.at(-1)) {
         await discardEdits({ cwd })
+
+        if (tryDir) {
+          rmSync(join(tryDir, 'unfixed.md'), { force: true })
+        }
       }
     }
 

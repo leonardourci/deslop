@@ -72,6 +72,7 @@ export async function agentEdits({
     base,
     paths,
     wholeFiles: questions.wholeFiles,
+    includeIgnoredSecrets: Boolean(tryDir),
     config,
   })
   const projectRoot = `\nProject root: ${places.root}\n`

@@ -7,7 +7,7 @@ import type { LineRange } from './diff.ts'
 
 const SLACK_LINES = 3
 const CHECK_FIX_SLACK_LINES = 1
-const IMPORT_LINE = /^\s*(?:import\b.*|from\s.+\simport\b.*|\}\s*from\s.*|export\s.*\sfrom\s.*|use\s.+;|#include\b.*|(?:const|let|var)\b.*\brequire\(.*)$/
+const IMPORT_LINE = /^\s*(?:import\b.*|from\s.+\simport\b.*|\}\s*from\s.*|use\s.+;|#include\b.*|(?:const|let|var)\b.*\brequire\(.*)$/
 const IMPORT_MEMBER = /^\s*(?:(?:type\s+)?[\w$]+(?:\s+as\s+[\w$]+)?,?)?\s*$/
 type Hunk = {
   start: number
@@ -58,7 +58,7 @@ export async function prRegion({
   return region
 }
 
-function workingHunks({ diff }: { diff: string }) {
+function workingHunks({ diff, linesOnly }: { diff: string; linesOnly: boolean }) {
   const files = new Map<string, Hunk[]>()
   let current: Hunk[] | undefined
 
@@ -88,25 +88,57 @@ function workingHunks({ diff }: { diff: string }) {
     }
   })
 
+  if (linesOnly) {
+    for (const [path, hunks] of files) {
+      files.set(path, hunks.flatMap(splitReplacements))
+    }
+  }
+
   return files
+}
+
+function splitReplacements(hunk: Hunk): Hunk[] {
+  const header = hunk.lines[0].match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/)
+  const added = Number(header?.[2] ?? 1)
+  const removedLines = hunk.lines.slice(1).filter(line => line.startsWith('-'))
+  const addedLines = hunk.lines.slice(1).filter(line => line.startsWith('+'))
+
+  if (!header || hunk.removed <= 1 || added !== hunk.removed ||
+    removedLines.length !== hunk.removed || addedLines.length !== added ||
+    hunk.lines.some(line => line.startsWith('\\'))) {
+    return [hunk]
+  }
+
+  return removedLines.map((line, index) => ({
+    start: hunk.start + index,
+    removed: 1,
+    lines: [
+      `@@ -${hunk.start + index} +${Number(header[1]) + index} @@`,
+      line,
+      addedLines[index],
+    ],
+  }))
 }
 
 function inside({
   hunk,
   ranges,
   slack,
+  contained = false,
 }: {
   hunk: Hunk
   ranges: LineRange[]
   slack: number
+  contained?: boolean
 }) {
   const end = hunk.start + Math.max(
     hunk.removed,
     1,
   )
 
-  return ranges.some(range =>
-    hunk.start < range.end + slack && end > range.start - slack)
+  return ranges.some(range => contained
+    ? hunk.start >= range.start - slack && end <= range.end + slack
+    : hunk.start < range.end + slack && end > range.start - slack)
 }
 
 export async function enforceEditScope({
@@ -139,7 +171,7 @@ export async function enforceEditScope({
   const revert: Revert[] = []
   const outsideLines: string[] = []
 
-  workingHunks({ diff }).forEach((
+  workingHunks({ diff, linesOnly }).forEach((
     hunks,
     path,
   ) => {
@@ -167,6 +199,7 @@ export async function enforceEditScope({
       hunk,
       ranges,
       slack: linesOnly ? CHECK_FIX_SLACK_LINES : SLACK_LINES,
+      contained: linesOnly,
     }))
     const hasInsideFix = outsideHunks.length < hunks.length
 
@@ -243,6 +276,10 @@ function onlyImports({
   path: string
   hunk: Hunk
 }) {
+  if (hunk.removed) {
+    return false
+  }
+
   const lines = readFileSync(
     join(
       cwd,
@@ -253,7 +290,9 @@ function onlyImports({
   const written = Number(hunk.lines[0].match(/ \+(\d+)/)[1])
   const changed = hunk.lines.slice(1).filter(line => /^[-+]/.test(line))
     .map(line => line.slice(1))
-  const insideImports = lines.findLastIndex(line => IMPORT_LINE.test(line)) + 1 >= written
+  const before = lines.slice(0, written - 1)
+  const opening = before.findLastIndex(line => /^\s*import\s+(?:type\s+)?\{/.test(line))
+  const insideImports = opening >= 0 && !before.slice(opening + 1).some(line => /^\s*\}/.test(line))
 
   return changed.every(line =>
     IMPORT_LINE.test(line) || !line.trim() || (insideImports && IMPORT_MEMBER.test(line)))

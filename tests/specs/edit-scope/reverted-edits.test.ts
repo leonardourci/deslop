@@ -253,14 +253,14 @@ test(
       IMPORT_END,
       0,
       '  second,',
-    )
+    ).with(BRANCH_LINE + 2, 'fixed(adjacent)')
     const cleaned = kept.with(
       EARLY_LINE,
       'tidied(early)',
     ).with(
       LATE_LINE,
       'tidied(late)',
-    )
+    ).with(BRANCH_LINE + 3, 'tidied(adjacent)')
     f.save({
       value: {
         ...f.load(),
