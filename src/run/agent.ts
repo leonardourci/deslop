@@ -216,7 +216,7 @@ export async function agentEdits({
   return result.session
 }
 
-export async function reviewEdits({ ...turn }: Parameters<typeof agentEdits>[0]) {
+export async function reviewEdits(turn: Parameters<typeof agentEdits>[0]) {
   try {
     return await agentEdits(turn)
   } catch (error) {
