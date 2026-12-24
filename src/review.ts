@@ -12,7 +12,8 @@ import type { Config, Reviewer, Scope, Selection, Session, Settings } from './ty
 
 const MAX_SKILL_PATHS = 200
 const DEFAULT_AGENT_TIMEOUT_MINUTES = 45
-const CODEX_WITHOUT_EXTRAS = [
+const COMMAND_OUTPUT_TOKENS = 50_000
+const CODEX_SETTINGS = [
   'project_doc_max_bytes=0',
   'features.apps=false',
   'features.plugins=false',
@@ -20,14 +21,16 @@ const CODEX_WITHOUT_EXTRAS = [
   'agents.enabled=false',
   'skills.include_instructions=false',
   'web_search="disabled"',
+  `tool_output_token_limit=${COMMAND_OUTPUT_TOKENS}`,
 ]
 const REVIEW_BASIS = /^(?:opened|the diff was enough|diff was enough)\b[\s:,-]*[^\s:,-]/i
 const MAX_REASON_LENGTH = 200
 const COMPLETE_LINE = /^[ \t*_`>-]*Review complete:[ \t*_`]*(yes|no)\b[ \t*_`]*[,.:;-]?[ \t]*(.*)$\n?/gim
-const REVIEW_COMPLETE = `Nothing limits how much you read or how long you work, so go on until you have judged every changed file. Then end that file with one line in one of these forms:
-Review complete: yes, opened: <the files you opened>
+const COMPLETE_FORMS = `Review complete: yes, opened: <the files you opened>
 Review complete: yes, the diff was enough: <why no other file could change your judgement, for example a wording change>
-Review complete: no, <what stopped you, such as a refused file or a cut-off diff>
+Review complete: no, <what stopped you, such as a refused file>`
+const REVIEW_COMPLETE = `Nothing limits how much you read or how long you work, so do not stop before you have judged every changed file. The review is then complete, also without tracing every caller, auditing every test or running a check. End that file with one line in one of these forms:
+${COMPLETE_FORMS}
 Deslop reads only that file. Whatever you say only in your last message is lost, and a review without this line does not count.`
 
 export function runningAgent({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}) {
@@ -191,6 +194,7 @@ export function readCompletion({ findings }: { findings: string }) {
   const finished = last?.[1].toLowerCase() === 'yes'
 
   return {
+    stopped: Boolean(last) && !finished,
     complete: finished && REVIEW_BASIS.test(remark),
     basis: remark,
     reason: remark || missingRemark({
@@ -202,6 +206,18 @@ export function readCompletion({ findings }: { findings: string }) {
       '',
     ),
   }
+}
+
+export function goOnPrompt({
+  reason,
+  findingsFile,
+}: {
+  reason: string
+  findingsFile: string
+}) {
+  return `You ended the review as not complete: ${reason}
+Go on from there. Your edits and findings are kept, so do not repeat them. Read what was cut off in smaller pieces and judge the changed files that are left, under the same rules. Add new findings to ${findingsFile} and end it with one line in one of these forms:
+${COMPLETE_FORMS}`
 }
 
 function missingRemark({
@@ -411,7 +427,7 @@ export async function review({
         `permissions.deslop.filesystem={${filesystem}}`,
         '-c',
         `shell_environment_policy={inherit="core",set={${shellVariables({ env: clean })}}}`,
-        ...CODEX_WITHOUT_EXTRAS.flatMap(setting => [
+        ...CODEX_SETTINGS.flatMap(setting => [
           '-c',
           setting,
         ]),
@@ -686,7 +702,7 @@ export async function review({
 }
 
 function shellVariables({ env }: { env: NodeJS.ProcessEnv }) {
-  const passed = Object.entries(env).filter(([name]) => env.DESLOP_TRY_DIR && /^(?:DESLOP_|GIT_CONFIG_|TMPDIR$|TMPPREFIX$|GH_CONFIG_DIR$)/.test(name))
+  const passed = Object.entries(env).filter(([name]) => env.DESLOP_TRY_DIR && /^(?:DESLOP_(?:TRY_DIR|BROWSER_URL|FINDINGS_FILE)|GIT_CONFIG_\w+|TMPDIR|TMPPREFIX|GH_CONFIG_DIR)$/.test(name))
 
   return Object.entries({
     ...Object.fromEntries(passed),

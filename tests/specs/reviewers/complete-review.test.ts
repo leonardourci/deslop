@@ -6,8 +6,8 @@ import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 import { successes } from '../../helpers/read-published-successes.ts'
 
-const ORIGINAL_AND_REPLACEMENT_CALLS = 2
-const CALLS_AFTER_A_NEW_RUN = 3
+const CALLS_UNTIL_BOTH_STOPPED = 3
+const CALLS_AFTER_A_NEW_RUN = 4
 const RECORDED_INCOMPLETE_ANSWER = 'The review is incomplete. I couldn’t read the existing findings file or the surrounding repository files with the available tools without running commands, which you prohibited. I made no lasting edits and ran no checks.'
 
 const run = ({
@@ -51,11 +51,6 @@ for (const {
         complete: '',
       },
       reason: 'it left no "Review complete" line in the findings file',
-    },
-    {
-      name: 'writes that it is not complete',
-      first: { complete: 'Review complete: no, the shell was refused' },
-      reason: 'the shell was refused',
     },
     {
       name: 'says neither what it opened nor why the diff was enough',
@@ -137,6 +132,84 @@ for (const {
 }
 
 test(
+  'a reviewer that stops early goes on in the same session, and its earlier work stays',
+  t => {
+    const f = createScratchRepo({ t: t })
+    answer({
+      f: f,
+      actions: [
+        {
+          edit: 'half a fix',
+          findings: 'Fixed: work.txt:1 the first half\n',
+          complete: 'Review complete: no, the output was cut off',
+        },
+        {
+          edit: 'good',
+          findings: 'Fixed: check.cjs:1 the second half\n',
+        },
+      ],
+    })
+    const result = run({ f })
+    passed({ result })
+    const [
+      ,
+      continued,
+      ...others
+    ] = f.load().calls
+    assert.deepEqual(
+      others,
+      [],
+    )
+    assert.ok(continued.args.includes('session-fixture'))
+    assert.equal(
+      continued.model,
+      'first-model',
+    )
+    assert.match(
+      continued.prompt,
+      /not complete: the output was cut off/,
+    )
+    assert.equal(
+      continued.findings,
+      'Fixed: work.txt:1 the first half\n',
+    )
+    assert.equal(
+      f.runs()[0].findings,
+      'Fixed: work.txt:1 the first half\nFixed: check.cjs:1 the second half\n',
+    )
+    assert.match(
+      result.stdout,
+      /^review: codex \(first-model\), complete/m,
+    )
+    assert.match(
+      result.stdout,
+      /\(2 calls\)/,
+    )
+  },
+)
+
+test(
+  'a reviewer that stops twice is replaced by the other one',
+  t => {
+    const f = createScratchRepo({ t: t })
+    answer({
+      f: f,
+      actions: [
+        { complete: 'Review complete: no, the shell was refused' },
+        { complete: 'Review complete: no, the shell was refused again' },
+      ],
+    })
+    const result = run({ f })
+    passed({ result })
+    assert.ok(result.stdout.includes('review: codex (first-model) did not complete: the shell was refused again'))
+    assert.match(
+      result.stdout,
+      /^review: claude, complete/m,
+    )
+  },
+)
+
+test(
   'two reviewers that do not complete stop the run without proof, and nothing is reused later',
   t => {
     const f = createScratchRepo({ t: t })
@@ -145,6 +218,7 @@ test(
       f: f,
       actions: [
         { complete: '' },
+        { complete: 'Review complete: no, a file was refused' },
         { complete: 'Review complete: no, the diff was cut off' },
       ],
     })
@@ -159,7 +233,7 @@ test(
     )
     assert.equal(
       f.load().calls.length,
-      ORIGINAL_AND_REPLACEMENT_CALLS,
+      CALLS_UNTIL_BOTH_STOPPED,
     )
     assert.deepEqual(
       successes({ f }),
@@ -187,7 +261,7 @@ test(
     ))
     answer({
       f: f,
-      actions: [{ complete: 'Review complete: no' }],
+      actions: [{ complete: '' }],
     })
     failed({
       result: run({ f }),
