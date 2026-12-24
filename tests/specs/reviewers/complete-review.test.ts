@@ -63,6 +63,11 @@ for (const {
       reason: 'it did not say which files it opened or why the diff was enough',
     },
     {
+      name: 'names no file after saying it opened some',
+      first: { complete: 'Review complete: yes, opened:' },
+      reason: 'opened:',
+    },
+    {
       name: 'adds a condition to its yes',
       first: { complete: 'Review complete: yes, except the files I could not open' },
       reason: 'except the files I could not open',

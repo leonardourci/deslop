@@ -21,13 +21,13 @@ const CODEX_WITHOUT_EXTRAS = [
   'skills.include_instructions=false',
   'web_search="disabled"',
 ]
-const REVIEW_BASIS = /^(?:opened|the diff was enough|diff was enough)\b[\s:,-]*\S/i
+const REVIEW_BASIS = /^(?:opened|the diff was enough|diff was enough)\b[\s:,-]*[^\s:,-]/i
 const MAX_REASON_LENGTH = 200
 const COMPLETE_LINE = /^[ \t*_`>-]*Review complete:[ \t*_`]*(yes|no)\b[ \t*_`]*[,.:;-]?[ \t]*(.*)$\n?/gim
-const REVIEW_COMPLETE = `When you have judged every changed file, end that file with one line in one of these forms:
+const REVIEW_COMPLETE = `Nothing limits how much you read or how long you work, so go on until you have judged every changed file. Then end that file with one line in one of these forms:
 Review complete: yes, opened: <the files you opened>
 Review complete: yes, the diff was enough: <why no other file could change your judgement, for example a wording change>
-Review complete: no, <what stopped you>
+Review complete: no, <what stopped you, such as a refused file or a cut-off diff>
 Deslop reads only that file. Whatever you say only in your last message is lost, and a review without this line does not count.`
 
 export function runningAgent({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}) {

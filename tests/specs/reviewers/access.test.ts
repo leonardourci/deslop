@@ -66,7 +66,7 @@ function reviewedBy({
       f.root,
       '.gitignore',
     ),
-    '.env\n',
+    '.env\nsecrets/\n',
   )
   f.commit()
   f.git({
@@ -115,6 +115,18 @@ function reviewedBy({
       '.env',
     ),
     'TOKEN=fixture',
+  )
+  mkdirSync(join(
+    root,
+    'secrets',
+  ))
+  writeFileSync(
+    join(
+      root,
+      'secrets',
+      'account.json',
+    ),
+    '{}',
   )
   passed({
     result: runDeslop({
@@ -462,13 +474,21 @@ test(
       rules[root],
       'write',
     )
-    assert.equal(
-      rules[join(
-        root,
-        '.env',
-      )],
-      'deny',
-    )
+
+    for (const secret of [
+      '.env',
+      'secrets',
+    ]) {
+      assert.equal(
+        rules[join(
+          root,
+          secret,
+        )],
+        'deny',
+        secret,
+      )
+    }
+
     assert.equal(
       rules[':slash_tmp'],
       'deny',

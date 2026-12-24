@@ -21,7 +21,7 @@ const TOOL_FOLDERS = {
   '/private/var/db/xcode_select_link': 'read',
   '/private/var/select': 'read',
 }
-const SECRET_FILE = /(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|[^/]+\.(?:pem|key|p12|pfx|jks|keystore))$/
+const SECRET_PATH = /(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|[^/]+\.(?:pem|key|p12|pfx|jks|keystore)|\.?(?:secrets?|credentials?|certs?|keys)\/?)$/i
 const SECRET_VARIABLE = /token|secret|key|password|credential/i
 const ROOT_TEST_FOLDERS = [
   'test',
@@ -375,7 +375,7 @@ const toolFolders = () => Object.fromEntries(Object.entries(TOOL_FOLDERS)
   .filter(([path]) => existsSync(path)))
 
 const secretFiles = ({ scope }: { scope: Scope }) =>
-  scope.excluded.filter(path => SECRET_FILE.test(path))
+  scope.excluded.filter(path => SECRET_PATH.test(path))
 
 export function claudeSandbox({
   cwd,
