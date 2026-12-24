@@ -314,7 +314,7 @@ process.stdin.resume();
 process.stdin.on('end', () => {
   console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
   if (!process.env.DESLOP_TRY_DIR) {
-    fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'Review complete: yes\\n');
+    fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'Review complete: yes, opened: work.txt\\n');
     return;
   }
   if (!process.env.DESLOP_BROWSER_URL) throw new Error('Missing DESLOP_BROWSER_URL in the UI try turn');

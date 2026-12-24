@@ -35,7 +35,10 @@ test(
     })
     assert.deepEqual(
       reviewedBy,
-      { provider: 'codex' },
+      {
+        provider: 'codex',
+        basis: 'opened: work.txt',
+      },
     )
     f.git({
       args: [
@@ -88,7 +91,10 @@ test(
     ))
     assert.deepEqual(
       reviewedBy,
-      { provider: 'codex' },
+      {
+        provider: 'codex',
+        basis: 'opened: work.txt',
+      },
     )
     assert.ok(older.keptReview)
     writeFileSync(

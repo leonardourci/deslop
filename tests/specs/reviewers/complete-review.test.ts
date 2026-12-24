@@ -58,6 +58,11 @@ for (const {
       reason: 'the shell was refused',
     },
     {
+      name: 'says neither what it opened nor why the diff was enough',
+      first: { complete: 'Review complete: yes' },
+      reason: 'it did not say which files it opened or why the diff was enough',
+    },
+    {
       name: 'adds a condition to its yes',
       first: { complete: 'Review complete: yes, except the files I could not open' },
       reason: 'except the files I could not open',
@@ -107,7 +112,7 @@ for (const {
       assert.ok(result.stdout.includes(`review: codex (first-model) did not complete: ${reason}`))
       assert.match(
         result.stdout,
-        /^review: claude, complete$/m,
+        /^review: claude, complete/m,
       )
       assert.equal(
         f.runs()[0].findings,
@@ -120,7 +125,7 @@ for (const {
       assert.ok(successes({ f })[0].includes('description=Reviewed by claude, complete; checks passed'))
       assert.match(
         f.call({ args: ['status'] }).stdout,
-        /^review: claude, complete$/m,
+        /^review: claude, complete/m,
       )
     },
   )

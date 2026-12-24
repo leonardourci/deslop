@@ -2,6 +2,7 @@ import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync
 import { randomUUID } from 'node:crypto'
 import { delimiter, resolve } from 'node:path'
 import { dirtyPaths, gitState } from './git.ts'
+import { discardEdits } from './run/git.ts'
 import { execute, DeslopError } from './process.ts'
 import { codexFilesystem, claudeEdits } from './scope.ts'
 import { editorContract } from './editor-contract.ts'
@@ -20,8 +21,14 @@ const CODEX_WITHOUT_EXTRAS = [
   'skills.include_instructions=false',
   'web_search="disabled"',
 ]
+const REVIEW_BASIS = /^(?:opened|the diff was enough|diff was enough)\b[\s:,-]*\S/i
+const MAX_REASON_LENGTH = 200
 const COMPLETE_LINE = /^[ \t*_`>-]*Review complete:[ \t*_`]*(yes|no)\b[ \t*_`]*[,.:;-]?[ \t]*(.*)$\n?/gim
-const REVIEW_COMPLETE = 'When the review is done, end that file with one line: "Review complete: yes" if you could open what you needed and judged every changed file, otherwise "Review complete: no, <what stopped you>". Deslop reads only that file. Whatever you say only in your last message is lost, and a review without this line does not count.'
+const REVIEW_COMPLETE = `When you have judged every changed file, end that file with one line in one of these forms:
+Review complete: yes, opened: <the files you opened>
+Review complete: yes, the diff was enough: <why no other file could change your judgement, for example a wording change>
+Review complete: no, <what stopped you>
+Deslop reads only that file. Whatever you say only in your last message is lost, and a review without this line does not count.`
 
 export function runningAgent({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}) {
   if (env.CODEX_THREAD_ID || env.CODEX_SESSION_ID) {
@@ -179,10 +186,15 @@ export function reviewPrompt({
 export function readCompletion({ findings }: { findings: string }) {
   const last = [...findings.matchAll(COMPLETE_LINE)].at(-1)
   const remark = last?.[2].trim()
+  const finished = last?.[1].toLowerCase() === 'yes'
 
   return {
-    complete: last?.[1].toLowerCase() === 'yes' && !remark,
-    reason: remark || (last ? 'it gave no reason' : 'it left no "Review complete" line in the findings file'),
+    complete: finished && REVIEW_BASIS.test(remark),
+    basis: remark,
+    reason: remark || missingRemark({
+      found: Boolean(last),
+      finished,
+    }),
     findings: findings.replace(
       COMPLETE_LINE,
       '',
@@ -190,30 +202,48 @@ export function readCompletion({ findings }: { findings: string }) {
   }
 }
 
+function missingRemark({
+  found,
+  finished,
+}: {
+  found: boolean
+  finished: boolean
+}) {
+  if (!found) {
+    return 'it left no "Review complete" line in the findings file'
+  }
+
+  return finished
+    ? 'it did not say which files it opened or why the diff was enough'
+    : 'it gave no reason'
+}
+
 export function reviewerName({ reviewer }: { reviewer: Reviewer }) {
   return reviewer.model ? `${reviewer.provider} (${reviewer.model})` : reviewer.provider
 }
 
-export function otherReviewer({
+export function withSecondReviewer({
   cwd,
-  used,
   choices,
   config,
 }: {
   cwd: string
-  used: string
   choices: string[]
   config: Config
 }) {
-  return [
-    ...choices,
+  const second = [
     'claude',
     'codex',
-  ].find(provider => provider !== used && executableProvider({
+  ].find(provider => !choices.includes(provider) && executableProvider({
     cwd,
     provider,
     config,
   }))
+
+  return choices.length > 1 || !second ? choices : [
+    ...choices,
+    second,
+  ]
 }
 
 export function skillsByPath({ selection }: { selection: Pick<Selection, 'instructions' | 'skillPaths'> }) {
@@ -276,12 +306,16 @@ export async function review({
     agentTimeoutMinutes ?? settings.agentTimeoutMinutes ?? config.agentTimeoutMinutes ??
     DEFAULT_AGENT_TIMEOUT_MINUTES
   const timeoutMs = agentTimeoutDelay({ minutes })
-  const providers = session ? [session.provider] : choices
+  const providers = [...new Set([
+    ...(session ? [session.provider] : []),
+    ...choices,
+  ])]
   const findingsBefore = existsSync(findingsFile) ? readFileSync(
     findingsFile,
     'utf8',
   ) : ''
   const errors = []
+  const unavailable: (Reviewer & { reason: string })[] = []
 
   const attempt = async ({ provider }: { provider: string }) => {
     if (errors.length) {
@@ -291,8 +325,9 @@ export async function review({
       )
     }
 
+    const resumed = provider === session?.provider ? session : undefined
     const choice =
-      session?.choice ||
+      resumed?.choice ||
       modelChoice({
         provider,
         config,
@@ -301,7 +336,10 @@ export async function review({
         effort: provider === choices[0] ? effort : undefined,
       })
     let output,
-      sessionId = session?.id
+      sessionId = resumed?.id
+    const handover = session
+      ? `Fresh fallback call: prior edits were committed as ${session.commits?.join(', ') || 'none'}. Context: ${JSON.stringify(session.context || {})}\n`
+      : ''
     let before
 
     try {
@@ -406,7 +444,7 @@ export async function review({
         cwd,
         command: program,
         args,
-        input: prompt,
+        input: (sessionId ? '' : handover) + prompt,
         env: clean,
         timeoutMs,
         timeoutCode: 'AGENT_TIMEOUT',
@@ -492,7 +530,7 @@ export async function review({
         cwd,
         command: 'claude',
         args,
-        input: prompt,
+        input: (sessionId ? '' : handover) + prompt,
         env: clean,
         timeoutMs,
         timeoutCode: 'AGENT_TIMEOUT',
@@ -527,15 +565,11 @@ export async function review({
               sessionId,
             ))
           : custom.command
-      const note =
-        session && !(sessionId && custom.resume)
-          ? `Fresh fallback call: prior edits were committed as ${session.commits?.join(', ') || 'none'}. Context: ${JSON.stringify(session.context || {})}\n`
-          : ''
       output = await execute({
         cwd,
         command: argv[0],
         args: argv.slice(1),
-        input: note + prompt,
+        input: (sessionId && custom.resume ? '' : handover) + prompt,
         env: clean,
         timeoutMs,
         timeoutCode: 'AGENT_TIMEOUT',
@@ -564,7 +598,6 @@ export async function review({
       }
 
       if (
-        session ||
         ![
           'ENOENT',
           'COMMAND',
@@ -574,8 +607,12 @@ export async function review({
         throw error
       }
 
-      if (!before || before !== (await providerState({ cwd }))) {
+      if (!before || before !== (await gitState({ cwd }))) {
         throw error
+      }
+
+      if (provider !== providers.at(-1)) {
+        await discardEdits({ cwd })
       }
     }
 
@@ -604,12 +641,13 @@ export async function review({
         output,
         model: choice.model,
         settings,
-        previousSessionUsd: session?.id ? session.costUsd : 0,
+        previousSessionUsd: resumed?.id ? resumed.costUsd : 0,
       })
 
       return {
         output,
         usage,
+        unavailable,
         session: {
           provider,
           id: sessionId,
@@ -621,6 +659,11 @@ export async function review({
       await handleFailure({ error })
 
       errors.push(`${provider}: ${error.message}`)
+      unavailable.push({
+        provider,
+        model: choice.model,
+        reason: unavailableReason({ message: error.message }),
+      })
     }
   }
 
@@ -639,6 +682,18 @@ export async function review({
   throw new DeslopError(
     'REVIEW_UNAVAILABLE',
     errors.join('\n'),
+  )
+}
+
+function unavailableReason({ message }: { message: string }) {
+  const [
+    ,
+    said,
+  ] = [...message.matchAll(/"(?:message|result)":"((?:[^"\\]|\\.)+)"/g)].at(-1) ?? []
+
+  return (said ? JSON.parse(`"${said}"`) : message.split('\n')[0]).slice(
+    0,
+    MAX_REASON_LENGTH,
   )
 }
 

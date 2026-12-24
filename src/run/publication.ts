@@ -118,11 +118,11 @@ export function printSummary({
   }
 
   for (const reviewer of data.incompleteReviews ?? []) {
-    console.log(`review: ${reviewerName({ reviewer })} did not complete: ${reviewer.reason}`)
+    console.log(`${reviewer.call}: ${reviewerName({ reviewer })} did not complete: ${reviewer.reason}`)
   }
 
   if (data.reviewedBy) {
-    console.log(`review: ${reviewerName({ reviewer: data.reviewedBy })}, complete`)
+    console.log(`review: ${reviewerName({ reviewer: data.reviewedBy })}, complete, ${data.reviewedBy.basis}`)
   }
 
   if (data.review) {

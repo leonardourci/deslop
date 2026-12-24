@@ -37,7 +37,7 @@ test(
     process.stdin.on('end', () => {
       if (fs.existsSync('extra.test.txt')) fs.unlinkSync('extra.test.txt');
       else fs.writeFileSync('extra.test.txt', 'introduced by review');
-      fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'Review complete: yes\\n');
+      fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'Review complete: yes, opened: work.txt\\n');
       console.log('done');
     });
   `,

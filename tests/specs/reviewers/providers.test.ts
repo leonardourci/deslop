@@ -212,7 +212,7 @@ const path = 'deslop.config.json';
 const config = JSON.parse(fs.readFileSync(path, 'utf8'));
 config.agentTimeoutMinutes = 0.001;
 fs.writeFileSync(path, JSON.stringify(config));
-fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'Review complete: yes\\n');
+fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'Review complete: yes, opened: work.txt\\n');
 console.log(JSON.stringify({ sessionId: 'fix' }));`,
     ]
     f.config.reviewers.fixture.resume = [
@@ -295,67 +295,6 @@ test(
     assert.equal(
       f.load().calls[0].effort,
       'low',
-    )
-  },
-)
-test(
-  'a Codex failure after edits stops before fallback',
-  t => {
-    const f = createScratchRepo({ t: t })
-    writeFileSync(
-      join(
-        f.bin,
-        'codex',
-      ),
-      `#!/usr/bin/env node
-process.stdin.resume();process.stdin.on('end',()=>{const fs=require('node:fs');fs.writeFileSync('work.txt','partial');fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE,'partial finding\\n');process.exit(1);});
-`,
-      { mode: 0o755 },
-    )
-    writeMachineSettings({
-      f: f,
-      settings: {
-        reviewer: [
-          'codex',
-          'fixture',
-        ],
-      },
-    })
-    const result = f.call({ args: ['run'] })
-    assert.equal(
-      result.status,
-      1,
-      result.stdout + result.stderr,
-    )
-    assert.match(
-      result.stderr,
-      /code: COMMAND/,
-    )
-    assert.equal(
-      f.load().calls.length,
-      0,
-    )
-    assert.equal(
-      readFileSync(
-        join(
-          f.root,
-          'work.txt',
-        ),
-        'utf8',
-      ),
-      'partial',
-    )
-    assert.deepEqual(
-      f.runs()[0].commits,
-      [],
-    )
-    assert.equal(
-      f.runs()[0].findings,
-      'partial finding\n',
-    )
-    assert.equal(
-      f.call({ args: ['status'] }).status,
-      1,
     )
   },
 )

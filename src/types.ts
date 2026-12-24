@@ -94,6 +94,7 @@ export type Session = {
 export type Reviewer = {
   provider: string
   model?: string
+  basis?: string
 }
 export type Scope = {
   writable: string[]
@@ -179,6 +180,7 @@ export type RunData = {
   findings: string
   reviewedBy?: Reviewer
   incompleteReviews?: (Reviewer & {
+    call: string
     reason: string
     findings: string
   })[]

@@ -38,8 +38,8 @@ process.stdin.on('end', () => {
   if (action.git) cp.execFileSync('git', ['commit', '--allow-empty', '-m', 'agent must not commit']);
   if (action.unfixed) fs.writeFileSync(require('node:path').join(process.env.DESLOP_TRY_DIR, 'unfixed.md'), action.unfixed);
   if (action.findings) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, action.findings);
-  const complete = 'complete' in action ? action.complete : 'Review complete: yes';
-  if (complete && prompt.includes('end that file with one line: "Review complete: yes"')) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, complete + '\\n');
+  const complete = 'complete' in action ? action.complete : 'Review complete: yes, opened: work.txt';
+  if (complete && prompt.includes('Review complete: yes, opened:')) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, complete + '\\n');
   fs.writeFileSync(path, JSON.stringify(state));
   if (action.exit) {
     console.error('agent failed');

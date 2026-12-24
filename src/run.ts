@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { stoppable } from './process.ts'
 import { loadConfig, loadSettings } from './config.ts'
 import { branchInfo } from './github.ts'
-import { reviewerChoices, requireReviewer } from './review.ts'
+import { reviewerChoices, requireReviewer, withSecondReviewer } from './review.ts'
 import { exclusiveRun, liveOwner } from './local.ts'
 import { tryOverride } from './try.ts'
 import type { LiveRun, Places, RunOptions } from './types.ts'
@@ -155,9 +155,13 @@ async function performCheckedRun({
   })
   const config = await loadConfig({ places })
   const settings = loadSettings({ home: places.home })
-  const choices = reviewerChoices({
-    override: options.reviewer,
-    settings,
+  const choices = withSecondReviewer({
+    cwd: places.root,
+    choices: reviewerChoices({
+      override: options.reviewer,
+      settings,
+    }),
+    config,
   })
   requireReviewer({
     cwd: places.root,

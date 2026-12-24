@@ -33,11 +33,13 @@ export const SHAPE = {
   reviewedBy: {
     provider: 'codex',
     model: 'model name; reviewedBy is missing when no review was completed',
+    basis: 'opened: the files it opened | the diff was enough: why',
   },
   incompleteReviews: [
     {
       provider: 'codex',
       model: 'model name',
+      call: 'review|check-fix 1|try',
       reason: 'what stopped the reviewer',
       findings: 'what it wrote before stopping; its edits were discarded',
     },

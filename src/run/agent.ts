@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { git, DeslopError } from '../process.ts'
-import { otherReviewer, readCompletion, review, reviewerName } from '../review.ts'
+import { readCompletion, review, reviewerName } from '../review.ts'
 import { dirtyPaths, gitState } from '../git.ts'
 import { reviewScope, assertInstructionScope, instructionPath } from '../scope.ts'
 import { enforceEditScope, prRegion } from '../edit-scope.ts'
@@ -121,6 +121,17 @@ export async function agentEdits({
   data.findings = completion.findings
   save()
 
+  if (result?.unavailable.length) {
+    data.incompleteReviews = [
+      ...(data.incompleteReviews ?? []),
+      ...result.unavailable.map(entry => ({
+        ...entry,
+        call,
+        findings: '',
+      })),
+    ]
+  }
+
   if (result) {
     writeFileSync(
       join(
@@ -164,6 +175,7 @@ export async function agentEdits({
     await requireCompleteReview({
       cwd: places.root,
       data,
+      call,
       reviewer: {
         provider: result.usage.provider,
         model: result.usage.model,
@@ -237,12 +249,8 @@ async function reviewWithOther({
   turn: Parameters<typeof agentEdits>[0]
 }) {
   const provider = error.code === 'REVIEW_INCOMPLETE'
-    ? otherReviewer({
-      cwd: turn.places.root,
-      used: turn.data.incompleteReviews.at(-1).provider,
-      choices: turn.choices,
-      config: turn.config,
-    })
+    ? turn.choices.find(choice =>
+      !turn.data.incompleteReviews.some(entry => entry.provider === choice))
     : undefined
 
   if (!provider) {
@@ -263,18 +271,23 @@ async function reviewWithOther({
 async function requireCompleteReview({
   cwd,
   data,
+  call,
   reviewer,
   completion,
   findingsBefore,
 }: {
   cwd: string
   data: RunData
+  call: string
   reviewer: Reviewer
   completion: ReturnType<typeof readCompletion>
   findingsBefore: string
 }) {
   if (completion.complete) {
-    data.reviewedBy = reviewer
+    data.reviewedBy = {
+      ...reviewer,
+      basis: completion.basis,
+    }
 
     return
   }
@@ -285,6 +298,7 @@ async function requireCompleteReview({
     ...(data.incompleteReviews ?? []),
     {
       ...reviewer,
+      call,
       reason: completion.reason,
       findings: completion.findings,
     },
