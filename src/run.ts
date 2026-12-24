@@ -155,17 +155,18 @@ async function performCheckedRun({
   })
   const config = await loadConfig({ places })
   const settings = loadSettings({ home: places.home })
-  const choices = withSecondReviewer({
-    cwd: places.root,
-    choices: reviewerChoices({
-      override: options.reviewer,
-      settings,
-    }),
-    config,
+  const chosen = reviewerChoices({
+    override: options.reviewer,
+    settings,
   })
   requireReviewer({
     cwd: places.root,
-    choices,
+    choices: chosen,
+    config,
+  })
+  const choices = withSecondReviewer({
+    cwd: places.root,
+    choices: chosen,
     config,
   })
   const intent = readIntent({
