@@ -128,9 +128,39 @@ function reviewedBy({
     ),
     '{}',
   )
-  mkdirSync(join(root, 'build', 'credentials'), { recursive: true })
-  writeFileSync(join(root, 'build', 'credentials', 'account.json'), '{}')
-  writeFileSync(join(root, 'build', 'private.pem'), 'private')
+  mkdirSync(
+    join(
+      root,
+      'build',
+      'api',
+    ),
+    { recursive: true },
+  )
+  writeFileSync(
+    join(
+      root,
+      'build',
+      'bundle.js',
+    ),
+    '',
+  )
+  writeFileSync(
+    join(
+      root,
+      'build',
+      'api',
+      '.env',
+    ),
+    'TOKEN=fixture',
+  )
+  writeFileSync(
+    join(
+      root,
+      'build',
+      'private.pem',
+    ),
+    'private',
+  )
   passed({
     result: runDeslop({
       cwd: root,
@@ -464,21 +494,52 @@ test(
   'the real Codex try sandbox refuses secrets inside an ignored directory',
   { skip: !realCodex ? 'needs an installed Codex' : false },
   async t => {
-    const { f, args, root } = reviewedBy({ t, reviewer: 'codex', tried: 'code' })
-    const profile = args.flatMap((arg, index) =>
+    const {
+      f,
+      args,
+      root,
+    } = reviewedBy({
+      t,
+      reviewer: 'codex',
+      tried: 'code',
+    })
+    const profile = args.flatMap((
+      arg,
+      index,
+    ) =>
       args[index - 1] === '-c' && /^(default_permissions|permissions\.)/.test(arg)
-        ? ['-c', arg]
+        ? [
+          '-c',
+          arg,
+        ]
         : [])
     const probe = `const fs = require('node:fs');
 const readable = path => { try { fs.readFileSync(path); return true } catch { return false } };
-console.log(JSON.stringify([readable('build/private.pem'), readable('build/credentials/account.json')]));`
+console.log(JSON.stringify([readable('build/private.pem'), readable('build/api/.env'), readable('build/bundle.js')]));`
     const { stdout } = await promisify(execFile)(realCodex as string, [
-      'sandbox', ...profile, '--', process.execPath, '-e', probe,
+      'sandbox',
+      ...profile,
+      '--',
+      process.execPath,
+      '-e',
+      probe,
     ], {
       cwd: root,
-      env: { ...f.env, NODE_OPTIONS: '', PATH: process.env.PATH, CODEX_HOME: f.home },
+      env: {
+        ...f.env,
+        NODE_OPTIONS: '',
+        PATH: process.env.PATH,
+        CODEX_HOME: f.home,
+      },
     })
-    assert.deepEqual(JSON.parse(stdout), [false, false])
+    assert.deepEqual(
+      JSON.parse(stdout),
+      [
+        false,
+        false,
+        true,
+      ],
+    )
   },
 )
 
@@ -503,9 +564,8 @@ test(
     for (const secret of [
       '.env',
       'secrets',
-      'build/credentials',
-      'build/private.pem',
       '**/.env',
+      '**/*.pem',
     ]) {
       assert.equal(
         rules[join(
@@ -572,9 +632,11 @@ test(
     )
     assert.ok(sandbox.filesystem.denyRead.includes(f.home))
     assert.ok(sandbox.filesystem.denyRead.includes(secret))
-    assert.ok(sandbox.filesystem.denyRead.includes(join(root, 'build', 'credentials')))
-    assert.ok(sandbox.filesystem.denyRead.includes(join(root, 'build', 'private.pem')))
-    assert.ok(permissions.deny.includes(`Read(/${join(root, 'build', 'private.pem')})`))
+    assert.ok(permissions.deny.includes(`Read(/${join(
+      root,
+      '**',
+      '*.pem',
+    )})`))
     assert.ok(sandbox.filesystem.denyRead.includes(join(
       root,
       '**',

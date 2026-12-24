@@ -30,6 +30,12 @@ const NESTED_SECRETS = [
   '.env.staging',
   '.env.production',
   '.dev.vars',
+  '*.pem',
+  '*.key',
+  '*.p12',
+  '*.pfx',
+  '*.jks',
+  '*.keystore',
 ].map(name => `**/${name}`)
 const SECRET_VARIABLE = /token|secret|key|password|credential/i
 const ROOT_TEST_FOLDERS = [
@@ -125,14 +131,12 @@ export async function reviewScope({
   base,
   paths,
   wholeFiles = [],
-  includeIgnoredSecrets = false,
   config,
 }: {
   cwd: string
   base: string
   paths?: string[]
   wholeFiles?: string[]
-  includeIgnoredSecrets?: boolean
   config: Config
 }) {
   const [
@@ -140,7 +144,6 @@ export async function reviewScope({
     tracked,
     ignored,
     untracked,
-    ignoredContents,
   ] = await Promise.all([
     paths
       ? paths.join('\0')
@@ -183,10 +186,6 @@ export async function reviewScope({
         '-z',
       ],
     }),
-    includeIgnoredSecrets ? git({
-      cwd,
-      args: ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'],
-    }) : '',
   ])
   const configured = Object.values(config.instructions || {})
     .filter(file => typeof file === 'string')
@@ -223,12 +222,6 @@ export async function reviewScope({
   const excluded = [...new Set([
     ...split({ value: ignored }),
     ...split({ value: untracked }),
-    ...split({ value: ignoredContents }).flatMap(path => {
-      const parts = path.split('/')
-      const secret = parts.findIndex(part => SECRET_PATH.test(part))
-
-      return secret < 0 ? [] : [parts.slice(0, secret + 1).join('/')]
-    }),
   ])]
   const protectedInstructions = split({ value: tracked }).filter(
     path =>
