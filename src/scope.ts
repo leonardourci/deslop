@@ -22,6 +22,15 @@ const TOOL_FOLDERS = {
   '/private/var/select': 'read',
 }
 const SECRET_PATH = /(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|[^/]+\.(?:pem|key|p12|pfx|jks|keystore)|\.?(?:secrets?|credentials?|certs?|keys)\/?)$/i
+const NESTED_SECRETS = [
+  '.env',
+  '.env.local',
+  '.env.*.local',
+  '.env.development',
+  '.env.staging',
+  '.env.production',
+  '.dev.vars',
+].map(name => `**/${name}`)
 const SECRET_VARIABLE = /token|secret|key|password|credential/i
 const ROOT_TEST_FOLDERS = [
   'test',
@@ -374,8 +383,10 @@ export function codexFilesystem({
 const toolFolders = () => Object.fromEntries(Object.entries(TOOL_FOLDERS)
   .filter(([path]) => existsSync(path)))
 
-const secretFiles = ({ scope }: { scope: Scope }) =>
-  scope.excluded.filter(path => SECRET_PATH.test(path))
+const secretFiles = ({ scope }: { scope: Scope }) => [
+  ...scope.excluded.filter(path => SECRET_PATH.test(path)),
+  ...NESTED_SECRETS,
+]
 
 export function claudeSandbox({
   cwd,
@@ -486,8 +497,9 @@ export function claudeEdits({
       path => !scope.instructionFiles.includes(path),
     ),
   ])
-  const hidden = tryDir ? secretFiles({ scope }) : scope.excluded
+  const hidden = tryDir ? scope.excluded.filter(path => SECRET_PATH.test(path)) : scope.excluded
   const deny = [
+    ...(tryDir ? NESTED_SECRETS.map(path => `Read(${absolute({ path })})`) : []),
     ...(tryDir ? [
       'Bash(git:*)',
       'Bash(gh:*)',

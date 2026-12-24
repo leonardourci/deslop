@@ -478,6 +478,7 @@ test(
     for (const secret of [
       '.env',
       'secrets',
+      '**/.env',
     ]) {
       assert.equal(
         rules[join(
@@ -544,6 +545,11 @@ test(
     )
     assert.ok(sandbox.filesystem.denyRead.includes(f.home))
     assert.ok(sandbox.filesystem.denyRead.includes(secret))
+    assert.ok(sandbox.filesystem.denyRead.includes(join(
+      root,
+      '**',
+      '.env',
+    )))
     assert.ok(permissions.deny.includes(`Read(/${secret})`))
     assert.ok(!permissions.allow.includes('Read'))
     assert.ok(sandbox.credentials.envVars.some(({
