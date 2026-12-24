@@ -6,6 +6,7 @@ import { testFile } from './instructions.ts'
 import type { LineRange } from './diff.ts'
 
 const SLACK_LINES = 3
+const CHECK_FIX_SLACK_LINES = 1
 const IMPORT_LINE = /^\s*(?:import\b.*|from\s.+\simport\b.*|\}\s*from\s.*|export\s.*\sfrom\s.*|use\s.+;|#include\b.*|(?:const|let|var)\b.*\brequire\(.*)$/
 const IMPORT_MEMBER = /^\s*(?:(?:type\s+)?[\w$]+(?:\s+as\s+[\w$]+)?,?)?\s*$/
 type Hunk = {
@@ -93,9 +94,11 @@ function workingHunks({ diff }: { diff: string }) {
 function inside({
   hunk,
   ranges,
+  slack,
 }: {
   hunk: Hunk
   ranges: LineRange[]
+  slack: number
 }) {
   const end = hunk.start + Math.max(
     hunk.removed,
@@ -103,7 +106,7 @@ function inside({
   )
 
   return ranges.some(range =>
-    hunk.start < range.end + SLACK_LINES && end > range.start - SLACK_LINES)
+    hunk.start < range.end + slack && end > range.start - slack)
 }
 
 export async function enforceEditScope({
@@ -163,6 +166,7 @@ export async function enforceEditScope({
     const outsideHunks = hunks.filter(hunk => !(test && hunk.removed === 0) && !inside({
       hunk,
       ranges,
+      slack: linesOnly ? CHECK_FIX_SLACK_LINES : SLACK_LINES,
     }))
     const hasInsideFix = outsideHunks.length < hunks.length
 
