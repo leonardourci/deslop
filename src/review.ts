@@ -8,6 +8,7 @@ import { claudeEdits, claudeSandbox, codexFilesystem } from './scope.ts'
 import { editorContract } from './editor-contract.ts'
 import { agentTimeoutDelay } from './config.ts'
 import { agentUsage } from './cost.ts'
+import { splitPrBody } from './pr-body.ts'
 import type { Config, Reviewer, Scope, Selection, Session, Settings } from './types.ts'
 
 const MAX_SKILL_PATHS = 200
@@ -192,10 +193,12 @@ export function readCompletion({ findings }: { findings: string }) {
   const last = [...findings.matchAll(COMPLETE_LINE)].at(-1)
   const remark = last?.[2].trim()
   const finished = last?.[1].toLowerCase() === 'yes'
+  const rest = last ? findings.slice(last.index + last[0].length) : ''
+  const after = splitPrBody({ findings: rest }).findings.trim()
 
   return {
     stopped: Boolean(last) && !finished,
-    complete: finished && REVIEW_BASIS.test(remark) && !findings.slice(last.index + last[0].length).trim(),
+    complete: finished && REVIEW_BASIS.test(remark) && !after,
     basis: remark,
     reason: remark || missingRemark({
       found: Boolean(last),
@@ -629,10 +632,16 @@ export async function review({
 
       if (provider !== providers.at(-1)) {
         await discardEdits({ cwd })
+      }
 
-        if (tryDir) {
-          rmSync(join(tryDir, 'unfixed.md'), { force: true })
-        }
+      if (tryDir) {
+        rmSync(
+          join(
+            tryDir,
+            'unfixed.md',
+          ),
+          { force: true },
+        )
       }
     }
 
@@ -655,6 +664,7 @@ export async function review({
 
       const {
         sessionUsd,
+        sessionTokens,
         ...usage
       } = agentUsage({
         provider,
@@ -662,6 +672,7 @@ export async function review({
         model: choice.model,
         settings,
         previousSessionUsd: resumed?.id ? resumed.costUsd : 0,
+        previousSessionTokens: resumed?.id ? resumed.tokens : undefined,
       })
 
       return {
@@ -673,6 +684,7 @@ export async function review({
           id: sessionId,
           choice,
           costUsd: sessionUsd,
+          tokens: sessionTokens,
         },
       }
     } catch (error) {

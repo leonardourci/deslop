@@ -163,7 +163,10 @@ test(
         ...f.load(),
         actions: [
           {},
-          { unfixed: 'unfinished attempt', exit: 1 },
+          {
+            unfixed: 'unfinished attempt',
+            exit: 1,
+          },
           {},
         ],
       },

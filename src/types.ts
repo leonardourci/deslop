@@ -85,6 +85,7 @@ export type Session = {
   id?: string
   choice?: ModelChoice
   costUsd?: number
+  tokens?: Tokens
   commits?: string[]
   context?: {
     findings: string
