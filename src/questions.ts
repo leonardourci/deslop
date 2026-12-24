@@ -25,7 +25,7 @@ export type QuestionBook = {
 
 const ARCHIVE_SHA_LENGTH = 8
 const PROMPT_HEADER_LINES = 4
-const FINDINGS_QUESTION = /^\s*(?:[-*]\s+|#+\s+)?Question \[(blocker|later)\]\s+(.+?):\s+(\S.*)$/i
+const FINDINGS_QUESTION = /^\s*(?:[-*]\s+|#+\s+)?Question \[?(blocker|later)\]?\s+(.+?):\s+(\S.*)$/i
 const HEADING = /^## Q(\d+) \[(blocker|later)\] (open|kept|applied)\s*$/
 const FIELDS = [
   'File',
