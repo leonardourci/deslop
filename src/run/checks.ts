@@ -636,6 +636,7 @@ async function writeProof({
       })
       : undefined,
     carriedFrom: reused?.reusedFrom,
+    reviewedBy: data.reviewedBy,
     questions: {
       open: data.questions.open,
       blockers: data.questions.blockers,
@@ -667,6 +668,7 @@ async function writeProof({
         config: context.config,
         selection: finalSelection,
         local: localProof,
+        reviewedBy: data.reviewedBy,
         blockers: data.questions.blockers,
       }),
     )

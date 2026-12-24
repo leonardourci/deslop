@@ -38,6 +38,8 @@ process.stdin.on('end', () => {
   if (action.git) cp.execFileSync('git', ['commit', '--allow-empty', '-m', 'agent must not commit']);
   if (action.unfixed) fs.writeFileSync(require('node:path').join(process.env.DESLOP_TRY_DIR, 'unfixed.md'), action.unfixed);
   if (action.findings) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, action.findings);
+  const complete = 'complete' in action ? action.complete : 'Review complete: yes';
+  if (complete && prompt.includes('end that file with one line: "Review complete: yes"')) fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, complete + '\\n');
   fs.writeFileSync(path, JSON.stringify(state));
   if (action.exit) {
     console.error('agent failed');
@@ -46,6 +48,7 @@ process.stdin.on('end', () => {
   const args = process.argv.slice(2);
   if (args.includes('--json')) {
     console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
+    if (action.message) console.log(JSON.stringify({ type: 'item.completed', item: { id: 'item_3', type: 'agent_message', text: action.message } }));
     if (action.usage) console.log(JSON.stringify({ type: 'turn.completed', usage: action.usage }));
   }
   else if (args.includes('--output-format')) console.log(JSON.stringify({ result: '', session_id: 'session-fixture', ...action.envelope }));

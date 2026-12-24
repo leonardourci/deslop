@@ -91,6 +91,10 @@ export type Session = {
     paths: string[]
   }
 }
+export type Reviewer = {
+  provider: string
+  model?: string
+}
 export type Scope = {
   writable: string[]
   instructionFiles: string[]
@@ -172,6 +176,11 @@ export type RunData = {
   commits: string[]
   newFiles: string[]
   findings: string
+  reviewedBy?: Reviewer
+  incompleteReviews?: (Reviewer & {
+    reason: string
+    findings: string
+  })[]
   review?: {
     reusedFrom: string
     record?: string

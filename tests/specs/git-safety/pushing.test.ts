@@ -193,7 +193,7 @@ test(
     f.config.reviewers.fixture.command = [
       'node',
       '-e',
-      `process.stdin.resume();process.stdin.on('end',()=>{require('node:child_process').execFileSync('git',['--git-dir',${JSON.stringify(remote)},'update-ref','refs/heads/change',${JSON.stringify(base)}]);require('node:fs').writeFileSync('work.txt','fixed');});`,
+      `process.stdin.resume();process.stdin.on('end',()=>{require('node:child_process').execFileSync('git',['--git-dir',${JSON.stringify(remote)},'update-ref','refs/heads/change',${JSON.stringify(base)}]);require('node:fs').writeFileSync('work.txt','fixed');require('node:fs').appendFileSync(process.env.DESLOP_FINDINGS_FILE,'Review complete: yes\\n');});`,
     ]
     f.configure()
     f.commit()

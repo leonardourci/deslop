@@ -1,5 +1,16 @@
 import { commitStatus, readChecks, remoteHead } from './github.ts'
-import type { Config, Selection } from './types.ts'
+import { reviewerName } from './review.ts'
+import type { Config, Reviewer, Selection } from './types.ts'
+
+const REVIEWED_STATUS = /reviewed by (.+?), complete; checks passed$/i
+
+export function reviewedStatus({ reviewer }: { reviewer: Reviewer }) {
+  return `Reviewed by ${reviewerName({ reviewer })}, complete; checks passed`
+}
+
+export function statusReviewer({ description }: { description?: string | null }) {
+  return description?.match(REVIEWED_STATUS)?.[1]
+}
 
 export async function publishSuccess({
   cwd,
@@ -7,6 +18,7 @@ export async function publishSuccess({
   branch,
   config,
   selection,
+  reviewedBy,
   local = false,
   blockers = 0,
 }: {
@@ -15,6 +27,7 @@ export async function publishSuccess({
   branch: string
   config: Config
   selection: Pick<Selection, 'checks' | 'requiredChecks'>
+  reviewedBy: Reviewer
   local?: boolean
   blockers?: number
 }) {
@@ -73,7 +86,7 @@ export async function publishSuccess({
       state: blockers ? 'failure' : 'success',
       description: blockers
         ? `${blockers} blocker question${blockers === 1 ? '' : 's'} open; run deslop answer`
-        : 'Reviewed and checks passed',
+        : reviewedStatus({ reviewer: reviewedBy }),
     }),
   }
 }

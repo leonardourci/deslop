@@ -30,6 +30,18 @@ export const SHAPE = {
   commits: ['commit'],
   newFiles: ['new.test.js'],
   findings: 'the agent findings text, verbatim',
+  reviewedBy: {
+    provider: 'codex',
+    model: 'model name; reviewedBy is missing when no review was completed',
+  },
+  incompleteReviews: [
+    {
+      provider: 'codex',
+      model: 'model name',
+      reason: 'what stopped the reviewer',
+      findings: 'what it wrote before stopping; its edits were discarded',
+    },
+  ],
   review: {
     reusedFrom: 'commit whose passed review this run reused',
     record: '/path/to/that/record.json',

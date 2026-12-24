@@ -69,6 +69,25 @@ export async function commitEdits({
   return true
 }
 
+export async function discardEdits({ cwd }: { cwd: string }) {
+  await git({
+    cwd,
+    args: [
+      'reset',
+      '-q',
+      '--hard',
+      'HEAD',
+    ],
+  })
+  await git({
+    cwd,
+    args: [
+      'clean',
+      '-fdq',
+    ],
+  })
+}
+
 export function stopOutcome({ error }: { error: Error & { code?: string } }) {
   const signal = stopRequested()
 

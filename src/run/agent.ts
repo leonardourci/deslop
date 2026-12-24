@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { git, DeslopError } from '../process.ts'
-import { review } from '../review.ts'
+import { otherReviewer, readCompletion, review, reviewerName } from '../review.ts'
 import { dirtyPaths, gitState } from '../git.ts'
 import { reviewScope, assertInstructionScope, instructionPath } from '../scope.ts'
 import { enforceEditScope, prRegion } from '../edit-scope.ts'
@@ -10,9 +10,14 @@ import type { Reverted } from '../edit-scope.ts'
 import { addQuestions, findingsQuestions, questionCounts, saveQuestions } from '../questions.ts'
 import type { QuestionBook } from '../questions.ts'
 import { addCost } from '../cost.ts'
-import type { Config, Places, RunData, RunOptions, Session, Settings } from '../types.ts'
+import type { Config, Places, Reviewer, RunData, RunOptions, Session, Settings } from '../types.ts'
+import { discardEdits } from './git.ts'
 
 const PATCH_ID_LENGTH = 8
+const REVIEW_TURNS: (number | string)[] = [
+  0,
+  're-review',
+]
 
 export type QuestionContext = {
   file: string
@@ -72,9 +77,10 @@ export async function agentEdits({
   const scopePrompt = tryDir
     ? projectRoot
     : `${projectRoot}Editable tracked instruction files in this diff: ${JSON.stringify(scope.instructionFiles)}\nExisting untracked/ignored paths are excluded: ${JSON.stringify(scope.excluded)}\n${paths ? 'New normal source/test files are allowed' : 'New test files are allowed; other new files are outside the PR'}; other instruction files and git metadata are not.\n`
+  const findingsBefore = data.findings
   writeFileSync(
     file,
-    data.findings,
+    findingsBefore,
   )
   const call = agentCallName({
     turn,
@@ -105,17 +111,23 @@ export async function agentEdits({
     failure = error
   }
 
-  data.findings = existsSync(file) ? readFileSync(
-    file,
-    'utf8',
-  ) : ''
+  const completion = readCompletion({
+    findings: existsSync(file) ? readFileSync(
+      file,
+      'utf8',
+    ) : '',
+  })
+  data.findings = completion.findings
   save()
 
   if (result) {
     writeFileSync(
       join(
         dir,
-        `agent-${turn}.log`,
+        `agent-${[
+          turn,
+          ...(data.incompleteReviews ?? []).map(({ provider }) => `after-${provider}`),
+        ].join('-')}.log`,
       ),
       result.output,
     )
@@ -145,6 +157,19 @@ export async function agentEdits({
 
   if (failure) {
     throw failure
+  }
+
+  if (REVIEW_TURNS.includes(turn)) {
+    await requireCompleteReview({
+      cwd: places.root,
+      data,
+      reviewer: {
+        provider: result.usage.provider,
+        model: result.usage.model,
+      },
+      completion,
+      findingsBefore,
+    })
   }
 
   if (turn === 0) {
@@ -189,6 +214,86 @@ export async function agentEdits({
   ]
 
   return result.session
+}
+
+export async function reviewEdits({ ...turn }: Parameters<typeof agentEdits>[0]) {
+  try {
+    return await agentEdits(turn)
+  } catch (error) {
+    return await reviewWithOther({
+      error,
+      turn,
+    })
+  }
+}
+
+async function reviewWithOther({
+  error,
+  turn,
+}: {
+  error: Error & { code?: string }
+  turn: Parameters<typeof agentEdits>[0]
+}) {
+  const provider = error.code === 'REVIEW_INCOMPLETE'
+    ? otherReviewer({
+      cwd: turn.places.root,
+      used: turn.data.incompleteReviews.at(-1).provider,
+      choices: turn.choices,
+      config: turn.config,
+    })
+    : undefined
+
+  if (!provider) {
+    throw error
+  }
+
+  return await agentEdits({
+    ...turn,
+    choices: [provider],
+    options: {
+      ...turn.options,
+      reviewerModel: undefined,
+      reviewerEffort: undefined,
+    },
+  })
+}
+
+async function requireCompleteReview({
+  cwd,
+  data,
+  reviewer,
+  completion,
+  findingsBefore,
+}: {
+  cwd: string
+  data: RunData
+  reviewer: Reviewer
+  completion: ReturnType<typeof readCompletion>
+  findingsBefore: string
+}) {
+  if (completion.complete) {
+    data.reviewedBy = reviewer
+
+    return
+  }
+
+  delete data.reviewedBy
+  data.findings = findingsBefore
+  data.incompleteReviews = [
+    ...(data.incompleteReviews ?? []),
+    {
+      ...reviewer,
+      reason: completion.reason,
+      findings: completion.findings,
+    },
+  ]
+  await discardEdits({ cwd })
+  throw new DeslopError(
+    'REVIEW_INCOMPLETE',
+    `No complete review, so nothing was approved. ${data.incompleteReviews
+      .map(entry => `${reviewerName({ reviewer: entry })}: ${entry.reason}`)
+      .join('; ')}`,
+  )
 }
 
 function assertAgentTimeoutState({

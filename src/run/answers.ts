@@ -8,6 +8,7 @@ import { answerKind, questionCounts, saveQuestions, type Question } from '../que
 import type { Config, RunData, Session } from '../types.ts'
 import type { AgentTurn } from './agent.ts'
 import { agentEdits } from './agent.ts'
+import { discardEdits } from './git.ts'
 
 async function applyPatch({
   cwd,
@@ -250,22 +251,7 @@ export async function rollBackAnswers({
     allowCleanupCommands()
   }
 
-  await git({
-    cwd,
-    args: [
-      'reset',
-      '-q',
-      '--hard',
-      'HEAD',
-    ],
-  })
-  await git({
-    cwd,
-    args: [
-      'clean',
-      '-fdq',
-    ],
-  })
+  await discardEdits({ cwd })
 
   if (text === undefined) {
     rmSync(
@@ -335,6 +321,7 @@ export async function updateMarkerQuestions({
           checks: marker.ciChecks ?? [],
           requiredChecks: marker.requiredCI ?? [],
         },
+        reviewedBy: marker.reviewedBy,
         blockers: data.questions.blockers,
       }),
     )

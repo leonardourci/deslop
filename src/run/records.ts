@@ -5,7 +5,7 @@ import { optionalGit } from '../git.ts'
 import { regularFile } from '../scope.ts'
 import { patchId, renderDiff } from '../diff.ts'
 import type { FileDiff } from '../diff.ts'
-import type { Places, RunData } from '../types.ts'
+import type { Places, Reviewer, RunData } from '../types.ts'
 
 const MAX_FILE_BYTES = 32768
 const MAX_CONTENT_BYTES = 131072
@@ -52,12 +52,14 @@ export function redReview({
       record.head === head &&
       record.verdict === 'failed' &&
       record.mode !== 'clean' &&
+      record.reviewedBy &&
       record.checks?.length > 0)
     .at(-1)
 
   return latest && {
     reusedFrom: head,
     record: latest.path,
+    reviewedBy: latest.record.reviewedBy,
   }
 }
 
@@ -301,6 +303,7 @@ export async function reusableReview({
 }): Promise<{
   reusedFrom: string
   record: string
+  reviewedBy: Reviewer
   red?: boolean
   tried?: boolean
   delta?: boolean
@@ -333,7 +336,7 @@ export async function reusableReview({
     .filter(({ record }) => record.keptReview || record.checks?.length)
     .at(-1)
 
-  const red = latestCheckedRun?.record
+  const red = latestCheckedRun?.record.reviewedBy ? latestCheckedRun.record : undefined
 
   const commits = history.map(([commit]) => commit).filter(commit => noted.has(commit))
 
@@ -356,6 +359,7 @@ export async function reusableReview({
     reusedFrom: string
     patchId: string
     record: string
+    reviewedBy: Reviewer
   }
   const candidates = new Map<string, ReviewedCommit | undefined>()
   let index = 0
@@ -379,6 +383,7 @@ export async function reusableReview({
     return {
       reusedFrom: matched.reusedFrom,
       record: matched.record,
+      reviewedBy: matched.reviewedBy,
       tried: true,
     }
   }
@@ -387,6 +392,7 @@ export async function reusableReview({
     return {
       reusedFrom: red.head,
       record: latestCheckedRun.path,
+      reviewedBy: red.reviewedBy,
       red: true,
       tried: red.keptReview.tried,
     }
@@ -399,6 +405,7 @@ export async function reusableReview({
         reusedFrom: red.head,
         patchId: red.keptReview.patchId,
         record: latestCheckedRun.path,
+        reviewedBy: red.reviewedBy,
       },
     )
   }
@@ -426,6 +433,7 @@ export async function reusableReview({
   return matched && {
     reusedFrom: matched.reusedFrom,
     record: matched.record,
+    reviewedBy: matched.reviewedBy,
     delta: true,
   }
 }
@@ -471,6 +479,7 @@ async function reusableCommit({
       ].includes(marker.mode) &&
       Array.isArray(marker.checks) &&
       marker.checks.every(check => check?.ok === true) &&
+      marker.reviewedBy &&
       typeof marker.run === 'string' &&
       typeof marker.patchId === 'string'
   ) {
@@ -478,6 +487,7 @@ async function reusableCommit({
       reusedFrom: commit,
       patchId: marker.patchId,
       record: marker.run,
+      reviewedBy: marker.reviewedBy as Reviewer,
     }
   }
 
