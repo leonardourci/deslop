@@ -1,7 +1,7 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, resolve } from 'node:path'
 
-export const realCodex = process.platform === 'darwin' && process.env.PATH?.split(delimiter)
+export const realCodex = process.platform !== 'win32' && process.env.PATH?.split(delimiter)
   .map(path => resolve(
     path,
     'codex',

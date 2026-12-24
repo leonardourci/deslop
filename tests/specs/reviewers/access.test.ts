@@ -11,6 +11,7 @@ import { realCodex } from '../../helpers/find-real-codex.ts'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { answer } from '../../helpers/answer-question.ts'
 import { asked, passed, runDeslop } from '../../helpers/run-deslop.ts'
+import type { TryMode } from '../../../src/types.ts'
 
 const filesystemRules = ({ args }: { args: string[] }): Record<string, string> =>
   JSON.parse(args.find(arg => arg.startsWith('permissions.deslop.filesystem='))
@@ -26,11 +27,15 @@ const filesystemRules = ({ args }: { args: string[] }): Record<string, string> =
 function reviewedBy({
   t,
   reviewer,
+  tried = 'none',
 }: {
   t: TestContext
   reviewer: string
+  tried?: TryMode
 }) {
   const f = createScratchRepo({ t: t })
+  f.env.SERVICE_TOKEN = 'fixture'
+  f.config.kinds[0].try = tried
   f.git({
     args: [
       'switch',
@@ -76,6 +81,7 @@ function reviewedBy({
       'main',
     ],
   })
+  f.configure()
   symlinkSync(
     f.home,
     join(
@@ -121,7 +127,7 @@ function reviewedBy({
       ],
     }),
   })
-  const [{ args }] = f.load().calls
+  const { args } = f.load().calls.at(-1)
 
   return {
     f,
@@ -284,7 +290,7 @@ test(
   'the real Codex sandbox lets a review read the repository and nothing private, and write only what it covers',
   {
     skip: !realCodex
-      ? 'needs the Codex macOS sandbox'
+      ? 'needs an installed Codex'
       : false,
   },
   async t => {
@@ -436,5 +442,93 @@ test(
       answerRules[base],
       'write',
     )
+  },
+)
+
+test(
+  'the try step opens the repository to a Codex shell but no secret file, home folder or variable',
+  t => {
+    const {
+      args,
+      home,
+      root,
+    } = reviewedBy({
+      t,
+      reviewer: 'codex',
+      tried: 'code',
+    })
+    const rules = filesystemRules({ args })
+    assert.equal(
+      rules[root],
+      'write',
+    )
+    assert.equal(
+      rules[join(
+        root,
+        '.env',
+      )],
+      'deny',
+    )
+    assert.equal(
+      rules[':slash_tmp'],
+      'deny',
+    )
+    assert.equal(
+      rules[home],
+      undefined,
+    )
+    assert.ok(!args.some(arg => arg.startsWith('permissions.deslop.extends')))
+    assert.ok(args.includes('features.apps=false'))
+    const variables = args.find(arg => arg.startsWith('shell_environment_policy='))
+    assert.match(
+      variables,
+      /inherit="core".*DESLOP_TRY_DIR=/,
+    )
+    assert.doesNotMatch(
+      variables,
+      /SERVICE_TOKEN/,
+    )
+  },
+)
+test(
+  'the try step runs Claude commands in its sandbox without secret files, home folder or variables',
+  t => {
+    const {
+      f,
+      args,
+      root,
+    } = reviewedBy({
+      t,
+      reviewer: 'claude',
+      tried: 'code',
+    })
+    const {
+      permissions,
+      sandbox,
+    } = JSON.parse(args[args.indexOf('--settings') + 1])
+    assert.deepEqual(
+      {
+        enabled: sandbox.enabled,
+        failIfUnavailable: sandbox.failIfUnavailable,
+        allowUnsandboxedCommands: sandbox.allowUnsandboxedCommands,
+      },
+      {
+        enabled: true,
+        failIfUnavailable: true,
+        allowUnsandboxedCommands: false,
+      },
+    )
+    const secret = join(
+      root,
+      '.env',
+    )
+    assert.ok(sandbox.filesystem.denyRead.includes(f.home))
+    assert.ok(sandbox.filesystem.denyRead.includes(secret))
+    assert.ok(permissions.deny.includes(`Read(/${secret})`))
+    assert.ok(!permissions.allow.includes('Read'))
+    assert.ok(sandbox.credentials.envVars.some(({
+      name,
+      mode,
+    }) => name === 'SERVICE_TOKEN' && mode === 'deny'))
   },
 )

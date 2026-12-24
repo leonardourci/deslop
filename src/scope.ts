@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join, resolve, relative, sep } from 'node:path'
 import { git, DeslopError } from './process.ts'
 import { testFile } from './instructions.ts'
@@ -20,6 +21,8 @@ const TOOL_FOLDERS = {
   '/private/var/db/xcode_select_link': 'read',
   '/private/var/select': 'read',
 }
+const SECRET_FILE = /(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|[^/]+\.(?:pem|key|p12|pfx|jks|keystore))$/
+const SECRET_VARIABLE = /token|secret|key|password|credential/i
 const ROOT_TEST_FOLDERS = [
   'test',
   'tests',
@@ -301,15 +304,20 @@ export function codexFilesystem({
   program: string
   tryDir?: string
 }) {
-  const temporary = tryDir ? 'write' : 'deny'
   const rules: Record<string, string> = {
-    ':tmpdir': temporary,
-    ':slash_tmp': temporary,
-    ...(tryDir ? {} : reviewRules({
-      cwd,
-      program,
-      writable: scope.writable,
-    })),
+    ':minimal': 'read',
+    ':tmpdir': tryDir ? 'write' : 'deny',
+    ':slash_tmp': 'deny',
+    ...toolFolders(),
+    [program.endsWith('.js') ? dirname(dirname(program)) : program]: 'read',
+    [cwd]: tryDir ? 'write' : 'read',
+    ...Object.fromEntries((tryDir ? [] : scope.writable).map(path => [
+      resolve(
+        cwd,
+        path,
+      ),
+      'write',
+    ])),
     [join(
       cwd,
       '.git',
@@ -342,7 +350,10 @@ export function codexFilesystem({
     )] = 'write'
   }
 
-  const hidden = tryDir ? ['.deslop'] : scope.excluded
+  const hidden = tryDir ? [
+    '.deslop',
+    ...secretFiles({ scope }),
+  ] : scope.excluded
 
   for (const path of hidden) {
     rules[resolve(
@@ -360,37 +371,63 @@ export function codexFilesystem({
   return rules
 }
 
-function reviewRules({
+const toolFolders = () => Object.fromEntries(Object.entries(TOOL_FOLDERS)
+  .filter(([path]) => existsSync(path)))
+
+const secretFiles = ({ scope }: { scope: Scope }) =>
+  scope.excluded.filter(path => SECRET_FILE.test(path))
+
+export function claudeSandbox({
   cwd,
-  program,
-  writable,
+  common,
+  scope,
+  tryDir,
+  env,
 }: {
   cwd: string
-  program: string
-  writable: string[]
+  common: string
+  scope: Scope
+  tryDir: string
+  env: NodeJS.ProcessEnv
 }) {
-  return Object.fromEntries([
-    [
-      ':minimal',
-      'read',
-    ],
-    ...Object.entries(TOOL_FOLDERS).filter(([path]) => existsSync(path)),
-    [
-      program.endsWith('.js') ? dirname(dirname(program)) : program,
-      'read',
-    ],
-    [
-      cwd,
-      'read',
-    ],
-    ...writable.map(path => [
-      resolve(
+  const inside = ({ path }: { path: string }) => resolve(
+    cwd,
+    path,
+  )
+
+  return {
+    enabled: true,
+    failIfUnavailable: true,
+    allowUnsandboxedCommands: false,
+    autoAllowBashIfSandboxed: true,
+    filesystem: {
+      denyRead: [
+        homedir(),
+        '/tmp',
+        '/private/tmp',
+        inside({ path: '.deslop' }),
+        ...secretFiles({ scope }).map(path => inside({ path })),
+      ],
+      allowRead: [
         cwd,
-        path,
-      ),
-      'write',
-    ]),
-  ])
+        common,
+        tryDir,
+      ],
+      allowWrite: [tryDir],
+      denyWrite: [
+        common,
+        inside({ path: '.git' }),
+      ],
+    },
+    network: { allowLocalBinding: true },
+    credentials: {
+      envVars: Object.keys(env).filter(name => SECRET_VARIABLE.test(name))
+        .map(name => ({
+          name,
+          mode: 'deny',
+        })),
+    },
+  }
 }
 
 export function claudeEdits({
@@ -435,6 +472,7 @@ export function claudeEdits({
       'Write(',
     )),
     `Read(${literalPath({ path: findingsFile })})`,
+    ...(tryDir ? [`Read(${literalPath({ path: tryDir })}/**)`] : []),
   )
   const denied = new Set([
     '.git',
@@ -448,6 +486,7 @@ export function claudeEdits({
       path => !scope.instructionFiles.includes(path),
     ),
   ])
+  const hidden = tryDir ? secretFiles({ scope }) : scope.excluded
   const deny = [
     ...(tryDir ? [
       'Bash(git:*)',
@@ -471,7 +510,7 @@ export function claudeEdits({
     )
   }
 
-  for (const path of scope.excluded) {
+  for (const path of hidden) {
     const literal = literalPath({ path })
     deny.push(
       `Read(${literal})`,

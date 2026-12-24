@@ -105,6 +105,7 @@ test(
     state.actions = [
       {},
       { exit: 1 },
+      { exit: 1 },
     ]
     f.save({ value: state })
     failed({
@@ -115,7 +116,7 @@ test(
           'fixture',
         ],
       }),
-      code: 'COMMAND',
+      code: 'REVIEW_UNAVAILABLE',
     })
     assert.equal(
       existsSync(f.load().calls[1].tryDir),

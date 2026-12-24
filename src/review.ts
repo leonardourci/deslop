@@ -4,7 +4,7 @@ import { delimiter, resolve } from 'node:path'
 import { dirtyPaths, gitState } from './git.ts'
 import { discardEdits } from './run/git.ts'
 import { execute, DeslopError } from './process.ts'
-import { codexFilesystem, claudeEdits } from './scope.ts'
+import { claudeEdits, claudeSandbox, codexFilesystem } from './scope.ts'
 import { editorContract } from './editor-contract.ts'
 import { agentTimeoutDelay } from './config.ts'
 import { agentUsage } from './cost.ts'
@@ -146,6 +146,8 @@ function restrictTryCommands({
     {
       DESLOP_TRY_DIR: tryDir,
       TMPDIR: tryDir,
+      TMPPREFIX: `${tryDir}/zsh`,
+      CLAUDE_CODE_TMPDIR: tryDir,
       GH_CONFIG_DIR: tryDir,
       GIT_CONFIG_COUNT: String(index + 1),
       [`GIT_CONFIG_KEY_${index}`]: 'protocol.allow',
@@ -403,18 +405,12 @@ export async function review({
         'approval_policy="never"',
         '-c',
         'default_permissions="deslop"',
-        ...(tryDir ? [
-          '-c',
-          'permissions.deslop.extends=":workspace"',
-        ] : []),
         '-c',
         `permissions.deslop.network.enabled=${Boolean(tryDir)}`,
         '-c',
         `permissions.deslop.filesystem={${filesystem}}`,
-        ...(tryDir ? [] : [
-          '-c',
-          'shell_environment_policy={inherit="core",set={GIT_CONFIG_GLOBAL="/dev/null"}}',
-        ]),
+        '-c',
+        `shell_environment_policy={inherit="core",set={${shellVariables({ env: clean })}}}`,
         ...CODEX_WITHOUT_EXTRAS.flatMap(setting => [
           '-c',
           setting,
@@ -489,12 +485,7 @@ export async function review({
         `Read,Glob,Grep,Edit,Write${tryDir ? ',Bash' : ''}`,
         '--allowedTools',
         [
-          ...(tryDir ? [
-            'Read',
-            'Glob',
-            'Grep',
-            'Bash',
-          ] : []),
+          ...(tryDir ? ['Bash'] : []),
           ...allow,
         ].join(','),
         '--permission-mode',
@@ -505,6 +496,15 @@ export async function review({
             allow,
             deny,
           },
+          ...(tryDir ? {
+            sandbox: claudeSandbox({
+              cwd,
+              common,
+              scope,
+              tryDir,
+              env: clean,
+            }),
+          } : {}),
         }),
         '--output-format',
         'json',
@@ -683,6 +683,20 @@ export async function review({
     'REVIEW_UNAVAILABLE',
     errors.join('\n'),
   )
+}
+
+function shellVariables({ env }: { env: NodeJS.ProcessEnv }) {
+  const passed = Object.entries(env).filter(([name]) => env.DESLOP_TRY_DIR && /^(?:DESLOP_|GIT_CONFIG_|TMPDIR$|TMPPREFIX$|GH_CONFIG_DIR$)/.test(name))
+
+  return Object.entries({
+    ...Object.fromEntries(passed),
+    GIT_CONFIG_GLOBAL: '/dev/null',
+  })
+    .map(([
+      name,
+      value,
+    ]) => `${name}=${JSON.stringify(value)}`)
+    .join(',')
 }
 
 function unavailableReason({ message }: { message: string }) {
