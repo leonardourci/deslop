@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join, resolve, relative, sep } from 'node:path'
 import { git, DeslopError } from './process.ts'
+import { testFile } from './instructions.ts'
 import type { Config, Scope } from './types.ts'
 
 const INSTRUCTION_ROOTS = [
@@ -9,6 +11,7 @@ const INSTRUCTION_ROOTS = [
   '.codex',
   'skills',
 ]
+const TEST_FOLDER = /^(?:.*?\/)??(?:tests?|__tests__|specs?)(?=\/)/
 const split = ({ value }: { value: string }) => value.split('\0').filter(Boolean)
 
 export function regularFile({
@@ -219,6 +222,13 @@ export async function reviewScope({
   ]
 
   return {
+    writable: writablePaths({
+      cwd,
+      covered: split({ value: diff }),
+      tracked: [...trackedFiles],
+      configured,
+      newSources: Boolean(paths),
+    }),
     instructionFiles,
     protectedInstructions,
     excluded,
@@ -227,23 +237,61 @@ export async function reviewScope({
   }
 }
 
+function writablePaths({
+  cwd,
+  covered,
+  tracked,
+  configured,
+  newSources,
+}: {
+  cwd: string
+  covered: string[]
+  tracked: string[]
+  configured: string[]
+  newSources: boolean
+}) {
+  const files = covered.filter(path => regularFile({
+    cwd,
+    path,
+  }))
+  const folders = [
+    ...tracked.filter(testFile).map(path => path.match(TEST_FOLDER)?.[0] ?? dirname(path)),
+    ...(newSources ? files.map(path => dirname(path)) : []),
+  ].filter(folder => folder !== '.')
+
+  return [...new Set([
+    ...files,
+    ...folders,
+  ])].filter(path => !instructionPath({
+    path,
+    configured,
+  }))
+}
+
 export function codexFilesystem({
   cwd,
   common,
   scope,
   findingsFile,
+  program,
   tryDir,
 }: {
   cwd: string
   common: string
   scope: Scope
   findingsFile: string
+  program: string
   tryDir?: string
 }) {
-  const temporary = tryDir ? 'write' : 'read'
+  const temporary = tryDir ? 'write' : 'deny'
   const rules: Record<string, string> = {
     ':tmpdir': temporary,
     ':slash_tmp': temporary,
+    ...(tryDir ? {} : reviewRules({
+      cwd,
+      program,
+      writable: scope.writable,
+    })),
     [join(
       cwd,
       '.git',
@@ -294,6 +342,38 @@ export function codexFilesystem({
   return rules
 }
 
+function reviewRules({
+  cwd,
+  program,
+  writable,
+}: {
+  cwd: string
+  program: string
+  writable: string[]
+}) {
+  return Object.fromEntries([
+    [
+      homedir(),
+      'deny',
+    ],
+    [
+      program.endsWith('.js') ? dirname(dirname(program)) : program,
+      'read',
+    ],
+    [
+      cwd,
+      'read',
+    ],
+    ...writable.map(path => [
+      resolve(
+        cwd,
+        path,
+      ),
+      'write',
+    ]),
+  ])
+}
+
 export function claudeEdits({
   cwd,
   common,
@@ -315,17 +395,28 @@ export function claudeEdits({
     /[\\*?[\]]/g,
     '\\$&',
   )
+  const editable = tryDir
+    ? [
+      absolute({ path: '*' }),
+      ...scope.normalDirectories.map(path => `${absolute({ path })}/**`),
+    ]
+    : scope.writable.flatMap(path => [
+      literalPath({ path }),
+      `${literalPath({ path })}/**`,
+    ])
   const allow = [
-    `Edit(${absolute({ path: '*' })})`,
-    ...scope.normalDirectories.map(path => `Edit(${absolute({ path })}/**)`),
+    ...editable.map(path => `Edit(${path})`),
     ...scope.instructionFiles.map(path => `Edit(${absolute({ path })})`),
     `Edit(${literalPath({ path: findingsFile })})`,
     ...(tryDir ? [`Edit(${literalPath({ path: tryDir })}/**)`] : []),
   ]
-  allow.push(...allow.map(rule => rule.replace(
-    /^Edit\(/,
-    'Write(',
-  )))
+  allow.push(
+    ...allow.map(rule => rule.replace(
+      /^Edit\(/,
+      'Write(',
+    )),
+    `Read(${literalPath({ path: findingsFile })})`,
+  )
   const denied = new Set([
     '.git',
     common,

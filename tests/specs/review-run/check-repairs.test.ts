@@ -267,7 +267,7 @@ test(
       /work.txt/,
     )
     assert.equal(
-      (prompt.match(/Review and edit files only/g) || []).length,
+      (prompt.match(/Deslop owns checks, git writes and markers/g) || []).length,
       1,
     )
     assert.match(

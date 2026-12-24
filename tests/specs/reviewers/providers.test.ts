@@ -51,13 +51,11 @@ test(
     })
     const calls = f.load().calls
     assert.ok(calls[0].args.includes('project_doc_max_bytes=0'))
-    assert.ok(calls[0].args.includes('features.shell_tool=false'))
     assert.ok(calls[0].args.includes('default_permissions="deslop"'))
     assert.ok(calls[0].args.includes('run'))
     assert.ok(calls[0].args.includes('model_reasoning_effort="high"'))
     assert.ok(calls[1].args.includes('resume'))
     assert.ok(calls[1].args.includes('session-fixture'))
-    assert.ok(calls[2].args.includes('features.shell_tool=true'))
     assert.ok(calls[2].args.includes('permissions.deslop.network.enabled=true'))
     assert.ok(calls[2].args.includes('session-fixture'))
     assert.equal(
@@ -214,6 +212,7 @@ const path = 'deslop.config.json';
 const config = JSON.parse(fs.readFileSync(path, 'utf8'));
 config.agentTimeoutMinutes = 0.001;
 fs.writeFileSync(path, JSON.stringify(config));
+fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'Review complete: yes\\n');
 console.log(JSON.stringify({ sessionId: 'fix' }));`,
     ]
     f.config.reviewers.fixture.resume = [

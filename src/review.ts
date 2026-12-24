@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { delimiter, resolve } from 'node:path'
 import { dirtyPaths, gitState } from './git.ts'
@@ -11,6 +11,15 @@ import type { Config, Scope, Selection, Session, Settings } from './types.ts'
 
 const MAX_SKILL_PATHS = 200
 const DEFAULT_AGENT_TIMEOUT_MINUTES = 45
+const CODEX_WITHOUT_EXTRAS = [
+  'project_doc_max_bytes=0',
+  'features.apps=false',
+  'features.plugins=false',
+  'features.image_generation=false',
+  'agents.enabled=false',
+  'skills.include_instructions=false',
+  'web_search="disabled"',
+]
 
 export function runningAgent({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}) {
   if (env.CODEX_THREAD_ID || env.CODEX_SESSION_ID) {
@@ -54,13 +63,10 @@ export function requireReviewer({
   choices: string[]
   config: Config
 }) {
-  const searchPath = (process.env.PATH ?? '/usr/bin:/bin').split(delimiter)
-
   if (choices.some(provider => executableProvider({
     cwd,
     provider,
     config,
-    searchPath,
   }))) {
     return
   }
@@ -198,6 +204,7 @@ export async function review({
   agentTimeoutMinutes,
   call = session ? 'check-fix' : 'review',
   scope = {
+    writable: [],
     instructionFiles: [],
     protectedInstructions: [],
     excluded: [],
@@ -279,6 +286,11 @@ export async function review({
     }
 
     const executeCodex = async () => {
+      const installed = commandFile({
+        cwd,
+        command: 'codex',
+      })
+      const program = installed ? realpathSync(installed) : 'codex'
       const args = ['exec']
 
       if (sessionId) {
@@ -291,6 +303,7 @@ export async function review({
           common,
           scope,
           findingsFile,
+          program,
           tryDir,
         }),
       )
@@ -311,15 +324,19 @@ export async function review({
         '-c',
         'default_permissions="deslop"',
         '-c',
-        'permissions.deslop.extends=":workspace"',
+        `permissions.deslop.extends=${tryDir ? '":workspace"' : '":read-only"'}`,
         '-c',
         `permissions.deslop.network.enabled=${Boolean(tryDir)}`,
         '-c',
         `permissions.deslop.filesystem={${filesystem}}`,
-        '-c',
-        `features.shell_tool=${Boolean(tryDir)}`,
-        '-c',
-        'project_doc_max_bytes=0',
+        ...(tryDir ? [] : [
+          '-c',
+          'shell_environment_policy={inherit="core",set={GIT_CONFIG_GLOBAL="/dev/null"}}',
+        ]),
+        ...CODEX_WITHOUT_EXTRAS.flatMap(setting => [
+          '-c',
+          setting,
+        ]),
       )
 
       if (choice.model) {
@@ -343,7 +360,7 @@ export async function review({
       args.push('-')
       output = await execute({
         cwd,
-        command: 'codex',
+        command: program,
         args,
         input: prompt,
         env: clean,
@@ -390,10 +407,12 @@ export async function review({
         `Read,Glob,Grep,Edit,Write${tryDir ? ',Bash' : ''}`,
         '--allowedTools',
         [
-          'Read',
-          'Glob',
-          'Grep',
-          ...(tryDir ? ['Bash'] : []),
+          ...(tryDir ? [
+            'Read',
+            'Glob',
+            'Grep',
+            'Bash',
+          ] : []),
           ...allow,
         ].join(','),
         '--permission-mode',
@@ -606,12 +625,10 @@ function executableProvider({
   cwd,
   provider,
   config,
-  searchPath,
 }: {
   cwd: string
   provider: string
   config: Config
-  searchPath: string[]
 }) {
   let command: string | undefined
 
@@ -624,22 +641,31 @@ function executableProvider({
     command = config.reviewers?.[provider].command[0]
   }
 
-  if (!command) {
-    return false
-  }
+  return Boolean(command && commandFile({
+    cwd,
+    command,
+  }))
+}
 
+function commandFile({
+  cwd,
+  command,
+}: {
+  cwd: string
+  command: string
+}) {
   const candidates = command.includes('/')
     ? [resolve(
       cwd,
       command,
     )]
-    : searchPath.map(directory => resolve(
+    : (process.env.PATH ?? '/usr/bin:/bin').split(delimiter).map(directory => resolve(
       cwd,
       directory,
       command,
     ))
 
-  return candidates.some(file => executableFile({ file }))
+  return candidates.find(file => executableFile({ file }))
 }
 
 function executableFile({ file }: { file: string }) {

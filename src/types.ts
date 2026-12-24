@@ -92,6 +92,7 @@ export type Session = {
   }
 }
 export type Scope = {
+  writable: string[]
   instructionFiles: string[]
   protectedInstructions: string[]
   excluded: string[]
