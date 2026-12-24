@@ -336,7 +336,7 @@ async function ciCheck({
   let output = `${state.name}: ${state.state}\n`
   const run = state.url?.match(/\/actions\/runs\/(\d+)/)?.[1]
 
-  if (!ok && run) {
+  if (!ok && !state.pending && run) {
     output += await failedCILog({
       cwd,
       run,
@@ -351,6 +351,7 @@ async function ciCheck({
   return {
     name: state.name,
     ok,
+    pending: state.pending,
     fixable: [
       'failure',
       'error',

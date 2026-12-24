@@ -11,7 +11,7 @@ import { tryOverride } from './try.ts'
 import type { LiveRun, Places, RunOptions } from './types.ts'
 import { readIntent } from './run/records.ts'
 import { cleanTree, stopOutcome } from './run/git.ts'
-import { reviewRun } from './run/review.ts'
+import { endedVerdict, reviewRun } from './run/review.ts'
 
 const JSON_INDENT = 2
 
@@ -261,7 +261,7 @@ async function performCheckedRun({
     const failure = stopOutcome({ error })
     write({
       change: {
-        status: failure.code === 'STOPPED' ? 'stopped' : 'failed',
+        status: endedVerdict({ code: failure.code }),
         error: {
           code: failure.code || 'ERROR',
           message: failure.message,

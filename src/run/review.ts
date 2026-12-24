@@ -166,7 +166,7 @@ export async function reviewRun({
     })
   } catch (error) {
     const failure = stopOutcome({ error })
-    data.verdict = failure.code === 'STOPPED' ? 'stopped' : 'failed'
+    data.verdict = endedVerdict({ code: failure.code })
     data.error = {
       code: failure.code || 'ERROR',
       message: failure.message,
@@ -863,6 +863,13 @@ async function invalidateOnce({
     branch,
   })
   redHeads.add(commit)
+}
+
+export function endedVerdict({ code }: { code?: string }) {
+  return {
+    STOPPED: 'stopped' as const,
+    CI_PENDING: 'pending' as const,
+  }[code] ?? 'failed' as const
 }
 
 function runMode({ options }: { options: RunOptions }): RunData['mode'] {

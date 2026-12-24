@@ -155,6 +155,28 @@ export function printSummary({
   )
 }
 
+export async function publishPending({
+  cwd,
+  head,
+  branch,
+}: {
+  cwd: string
+  head: string
+  branch: string
+}) {
+  try {
+    await commitStatus({
+      cwd,
+      head,
+      branch,
+      state: 'pending',
+      description: 'Review complete, checks still running',
+    })
+  } catch (error) {
+    assertInvalidationError({ error })
+  }
+}
+
 export async function invalidate({
   cwd,
   head,

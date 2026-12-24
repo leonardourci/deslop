@@ -406,7 +406,7 @@ test(
     f.commit()
     f.push()
     const state = f.load()
-    state.checks[0].conclusion = 'cancelled'
+    state.checks[0].conclusion = 'action_required'
     f.save({ value: state })
     failed({
       result: f.call({
@@ -502,7 +502,7 @@ test(
     const f = createScratchRepo({ t: t })
     f.push()
     const state = f.load()
-    state.checks[0].conclusion = 'cancelled'
+    state.checks[0].conclusion = 'action_required'
     f.save({ value: state })
     failed({
       result: f.call({

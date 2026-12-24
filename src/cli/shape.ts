@@ -10,7 +10,7 @@ export const SHAPE = {
     source: 'file|pr|none',
     pr: 12,
   },
-  verdict: 'passed|failed|stopped',
+  verdict: 'passed|failed|stopped|pending',
   upgradeWarning: 'deslop 0.3.1 is available (this repo runs 0.3.0). Run: deslop upgrade',
   head: 'commit',
   checks: [

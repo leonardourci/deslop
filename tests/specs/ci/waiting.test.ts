@@ -132,9 +132,8 @@ test(
 for (const conclusion of [
   'skipped',
   'neutral',
-  'cancelled',
   'action_required',
-  'stale',
+  'startup_failure',
 ]) {
   test(
     `${conclusion} CI ends red without a fix call`,

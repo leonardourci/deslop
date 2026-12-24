@@ -132,7 +132,7 @@ export type QuestionCounts = {
 export type LiveRun = {
   id: string
   pid: number
-  status: 'running' | 'passed' | 'failed' | 'stopped'
+  status: 'running' | 'passed' | 'failed' | 'stopped' | 'pending'
   step: string
   startedAt: string
   updatedAt: string
@@ -155,6 +155,7 @@ export type Check = {
   log: string
   failures: Failure[]
   fixable?: boolean
+  pending?: string
 }
 export type RunData = {
   id: string

@@ -11,6 +11,10 @@ const MAX_FILE_BYTES = 32768
 const MAX_CONTENT_BYTES = 131072
 const MAX_INTENT_BYTES = 32768
 const DATE_PART_WIDTH = 2
+const UNPROVEN = [
+  'failed',
+  'pending',
+]
 
 function branchRecords({ folder }: { folder: string }) {
   return (existsSync(folder) ? readdirSync(folder) : [])
@@ -50,7 +54,7 @@ export function redReview({
   const latest = branchRecords({ folder })
     .filter(({ record }) =>
       record.head === head &&
-      record.verdict === 'failed' &&
+      UNPROVEN.includes(record.verdict) &&
       record.mode !== 'clean' &&
       record.reviewedBy &&
       record.checks?.length > 0)
@@ -398,7 +402,7 @@ export async function reusableReview({
     }
   }
 
-  if (red?.verdict === 'failed' && red.keptReview) {
+  if (UNPROVEN.includes(red?.verdict) && red.keptReview) {
     candidates.set(
       red.head,
       {
