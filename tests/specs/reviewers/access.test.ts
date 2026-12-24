@@ -147,16 +147,15 @@ test(
     assert.deepEqual(
       writable.filter(path => path.startsWith(root)).sort(),
       [
+        '__tests__',
         'check.cjs',
         'deslop.config.json',
-        'tests/',
+        'test',
+        'tests',
         'work.txt',
       ].map(path => join(
         root,
         path,
-      ).replace(
-        /\/$/,
-        '',
       )),
     )
     const [
@@ -254,8 +253,10 @@ test(
     assert.deepEqual(
       allowed.filter(rule => rule.startsWith(`Edit(/${root}`) && !rule.endsWith('/**)')).sort(),
       [
+        '__tests__',
         'check.cjs',
         'deslop.config.json',
+        'test',
         'tests',
         'work.txt',
       ].map(path => `Edit(/${join(

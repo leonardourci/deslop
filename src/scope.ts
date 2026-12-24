@@ -20,6 +20,11 @@ const TOOL_FOLDERS = {
   '/private/var/db/xcode_select_link': 'read',
   '/private/var/select': 'read',
 }
+const ROOT_TEST_FOLDERS = [
+  'test',
+  'tests',
+  '__tests__',
+]
 const TEST_FOLDER = /^(?:.*?\/)??(?:tests?|__tests__|specs?)(?=\/)/
 const split = ({ value }: { value: string }) => value.split('\0').filter(Boolean)
 
@@ -226,9 +231,7 @@ export async function reviewScope({
     ...new Set([
       ...normalDirectories,
       'src',
-      'test',
-      'tests',
-      '__tests__',
+      ...ROOT_TEST_FOLDERS,
     ]),
   ]
 
@@ -269,6 +272,7 @@ function writablePaths({
     path,
   }))
   const folders = [
+    ...ROOT_TEST_FOLDERS,
     ...tracked.filter(testFile).map(path => path.match(TEST_FOLDER)?.[0] ?? dirname(path)),
     ...(newSources ? files.map(path => dirname(path)) : []),
   ].filter(folder => folder !== '.')
