@@ -196,6 +196,7 @@ export async function agentEdits({
         wholeFiles: questions.wholeFiles,
       }),
       includeNewFiles: !tryDir,
+      linesOnly: typeof turn === 'number' && turn > 0,
     })
   recordQuestions({
     questions,

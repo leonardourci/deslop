@@ -3,7 +3,13 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
+import { answer } from '../../helpers/answer-question.ts'
 import { passed, asked } from '../../helpers/run-deslop.ts'
+
+const IMPORT_END = 2
+const EARLY_LINE = 8
+const BRANCH_LINE = 15
+const LATE_LINE = 30
 
 test(
   'fixes in files the PR touches keep the outside lines they need; new tests are fixes',
@@ -190,6 +196,117 @@ test(
     assert.equal(
       f.runs().at(-1).reverted,
       undefined,
+    )
+  },
+)
+test(
+  'a check fix keeps the lines of the branch and added imports, and asks about the rest',
+  t => {
+    const f = createScratchRepo({ t: t })
+    f.config.commands.tests = 'node -e "process.exit(require(\'node:fs\').readFileSync(\'lib.js\', \'utf8\').includes(\'broken\') ? 1 : 0)"'
+    f.configure()
+    const lines = [
+      'import {',
+      '  first,',
+      '} from \'./first.js\'',
+      ...Array.from(
+        { length: 30 },
+        (
+          _,
+          index,
+        ) => `old(${index})`,
+      ),
+    ]
+    const file = join(
+      f.root,
+      'lib.js',
+    )
+    const write = ({ content }: { content: string[] }) => writeFileSync(
+      file,
+      `${content.join('\n')}\n`,
+    )
+    const read = () => readFileSync(
+      file,
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+    write({ content: lines })
+    f.commit()
+    f.git({
+      args: [
+        'switch',
+        '-c',
+        'feature',
+      ],
+    })
+    write({
+      content: lines.with(
+        BRANCH_LINE,
+        'broken()',
+      ),
+    })
+    f.commit()
+    const kept = lines.with(
+      BRANCH_LINE,
+      'fixed()',
+    ).toSpliced(
+      IMPORT_END,
+      0,
+      '  second,',
+    )
+    const cleaned = kept.with(
+      EARLY_LINE,
+      'tidied(early)',
+    ).with(
+      LATE_LINE,
+      'tidied(late)',
+    )
+    f.save({
+      value: {
+        ...f.load(),
+        actions: [
+          {},
+          { files: { 'lib.js': `${cleaned.join('\n')}\n` } },
+        ],
+      },
+    })
+    const args = [
+      '--reviewer',
+      'fixture',
+      '--base',
+      'change',
+    ]
+    const result = f.call({
+      args: [
+        'run',
+        ...args,
+      ],
+    })
+    asked({ result })
+    assert.deepEqual(
+      read(),
+      kept,
+    )
+    assert.match(
+      result.stdout,
+      /reverted: lib\.js \(check-fix 1\): a check fix changes only the lines the PR changed; Q1/,
+    )
+    answer({
+      f,
+      number: 1,
+      text: 'apply',
+    })
+    passed({
+      result: f.call({
+        args: [
+          'answer',
+          ...args,
+        ],
+      }),
+    })
+    assert.deepEqual(
+      read(),
+      cleaned,
     )
   },
 )

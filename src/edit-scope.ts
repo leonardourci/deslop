@@ -1,14 +1,23 @@
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { git } from './process.ts'
+import { execute, git } from './process.ts'
 import { fileDiffs, samePathDiffHeader } from './diff.ts'
 import { testFile } from './instructions.ts'
 import type { LineRange } from './diff.ts'
 
 const SLACK_LINES = 3
+const IMPORT_LINE = /^\s*(?:import\b.*|from\s.+\simport\b.*|\}\s*from\s.*|export\s.*\sfrom\s.*|use\s.+;|#include\b.*|(?:const|let|var)\b.*\brequire\(.*)$/
+const IMPORT_MEMBER = /^\s*(?:(?:type\s+)?[\w$]+(?:\s+as\s+[\w$]+)?,?)?\s*$/
 type Hunk = {
   start: number
   removed: number
+  lines: string[]
+}
+type Revert = {
+  path: string
+  reason: string
+  untracked?: boolean
+  hunks?: Hunk[]
 }
 export type Reverted = {
   path: string
@@ -71,7 +80,10 @@ function workingHunks({ diff }: { diff: string }) {
       current.push({
         start: Number(hunk[1]),
         removed: hunk[2] === undefined ? 1 : Number(hunk[2]),
+        lines: [line],
       })
+    } else {
+      current?.at(-1)?.lines.push(line)
     }
   })
 
@@ -98,10 +110,12 @@ export async function enforceEditScope({
   cwd,
   region,
   includeNewFiles,
+  linesOnly = false,
 }: {
   cwd: string
   region: Map<string, LineRange[] | 'all'>
   includeNewFiles: boolean
+  linesOnly?: boolean
 }) {
   const diff = await git({
     cwd,
@@ -119,11 +133,7 @@ export async function enforceEditScope({
       'HEAD',
     ],
   })
-  const revert: {
-    path: string
-    reason: string
-    untracked?: boolean
-  }[] = []
+  const revert: Revert[] = []
   const outsideLines: string[] = []
 
   workingHunks({ diff }).forEach((
@@ -167,7 +177,18 @@ export async function enforceEditScope({
         reason: 'it changes existing test lines outside the lines the PR changed',
       })
     } else {
-      outsideLines.push(...outsideHunks.map(hunk => `${path}:${hunk.start}`))
+      const unrelated = linesOnly ? outsideHunks.filter(hunk => !onlyImports({
+        cwd,
+        path,
+        hunk,
+      })) : []
+      revert.push(...unrelated.length ? [{
+        path,
+        reason: 'a check fix changes only the lines the PR changed',
+        hunks: unrelated,
+      }] : [])
+      outsideLines.push(...outsideHunks.filter(hunk => !unrelated.includes(hunk))
+        .map(hunk => `${path}:${hunk.start}`))
     }
   })
 
@@ -180,7 +201,7 @@ export async function enforceEditScope({
   const reverted: Reverted[] = []
 
   for (const entry of revert) {
-    reverted.push(await revertFile({
+    reverted.push(await (entry.hunks ? revertHunks : revertFile)({
       cwd,
       ...entry,
     }))
@@ -209,17 +230,102 @@ function startWorkingFile({
   }
 }
 
+function onlyImports({
+  cwd,
+  path,
+  hunk,
+}: {
+  cwd: string
+  path: string
+  hunk: Hunk
+}) {
+  const lines = readFileSync(
+    join(
+      cwd,
+      path,
+    ),
+    'utf8',
+  ).split('\n')
+  const written = Number(hunk.lines[0].match(/ \+(\d+)/)[1])
+  const changed = hunk.lines.slice(1).filter(line => /^[-+]/.test(line))
+    .map(line => line.slice(1))
+  const insideImports = lines.findLastIndex(line => IMPORT_LINE.test(line)) + 1 >= written
+
+  return changed.every(line =>
+    IMPORT_LINE.test(line) || !line.trim() || (insideImports && IMPORT_MEMBER.test(line)))
+}
+
+async function revertHunks({
+  cwd,
+  path,
+  reason,
+  hunks,
+}: Revert & { cwd: string }): Promise<Reverted> {
+  const file = join(
+    cwd,
+    path,
+  )
+  const edited = readFileSync(file)
+  await execute({
+    cwd,
+    command: 'git',
+    args: [
+      'apply',
+      '--reverse',
+      '--unidiff-zero',
+      '-',
+    ],
+    input: `--- a/${path}\n+++ b/${path}\n${hunks.flatMap(({ lines }) => lines).join('\n')}\n`,
+  })
+  const kept = readFileSync(file)
+  await git({
+    cwd,
+    args: [
+      'add',
+      '--',
+      path,
+    ],
+  })
+  writeFileSync(
+    file,
+    edited,
+  )
+  const patch = await git({
+    cwd,
+    args: [
+      'diff',
+      '--binary',
+      '--',
+      path,
+    ],
+  })
+  writeFileSync(
+    file,
+    kept,
+  )
+  await git({
+    cwd,
+    args: [
+      'reset',
+      '-q',
+      '--',
+      path,
+    ],
+  })
+
+  return {
+    path,
+    reason,
+    patch: `${patch}\n`,
+  }
+}
+
 async function revertFile({
   cwd,
   path,
   reason,
   untracked,
-}: {
-  cwd: string
-  path: string
-  reason: string
-  untracked?: boolean
-}): Promise<Reverted> {
+}: Revert & { cwd: string }): Promise<Reverted> {
   if (untracked) {
     await git({
       cwd,
