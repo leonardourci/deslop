@@ -170,8 +170,18 @@ test('a command named like an object prototype property uses the default limit',
   f.config.commandTimeoutMinutes = {}
   f.configure()
   f.commit()
-  const result = f.call({ args: ['run', '--reviewer', 'fixture'] })
-  assert.equal(result.status, 0, result.stdout + result.stderr)
+  const result = f.call({
+    args: [
+      'run',
+      '--reviewer',
+      'fixture',
+    ],
+  })
+  assert.equal(
+    result.status,
+    0,
+    result.stdout + result.stderr,
+  )
 })
 
 test(

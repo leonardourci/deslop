@@ -264,7 +264,10 @@ async function runLocalChecks({
       cwd,
       name,
       command,
-      timeoutMinutes: Object.hasOwn(config.commandTimeoutMinutes || {}, name)
+      timeoutMinutes: Object.hasOwn(
+        config.commandTimeoutMinutes || {},
+        name,
+      )
         ? config.commandTimeoutMinutes?.[name]
         : undefined,
       file: join(
