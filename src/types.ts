@@ -30,6 +30,7 @@ export type Config = MopSettings & {
   publishLocal?: boolean
   fallbackLint?: boolean
   tryNotes?: string
+  tryPaths?: string[]
   tryBrowser?: string
   reReview?: boolean
   prBody?: 'suggest' | 'apply' | 'off'
@@ -103,6 +104,7 @@ export type Scope = {
   instructionFiles: string[]
   protectedInstructions: string[]
   excluded: string[]
+  closedToTry: string[]
   normalDirectories: string[]
   configured: string[]
 }
@@ -210,6 +212,7 @@ export type RunData = {
     applied?: boolean
     note?: string
   }
+  tryUnchecked?: boolean
   try?: {
     mode: TryMode
     source: 'kind' | 'intent'

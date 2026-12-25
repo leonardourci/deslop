@@ -129,6 +129,10 @@ export function validateModels({ models = {} }: { models?: Record<string, ModelC
   })
 }
 
+const repositoryPath = ({ path }: { path: unknown }) => typeof path === 'string'
+  && /^[^/]/.test(path)
+  && !path.split('/').includes('..')
+
 export function validateConfig({
   config,
   root,
@@ -148,6 +152,7 @@ export function validateConfig({
     'publishLocal',
     'fallbackLint',
     'tryNotes',
+    'tryPaths',
     'tryBrowser',
     'reReview',
     'prBody',
@@ -216,6 +221,12 @@ export function validateConfig({
     !(typeof config.tryNotes === 'string' && config.tryNotes.trim())
   ) {
     fail({ message: 'tryNotes must be a nonempty string' })
+  }
+
+  const { tryPaths = [] } = config
+
+  if (!Array.isArray(tryPaths) || !tryPaths.every(path => repositoryPath({ path }))) {
+    fail({ message: 'tryPaths must list paths inside the repository' })
   }
 
   if (
