@@ -161,7 +161,7 @@ export function tryPrompt({
   const browser = browserUrl
     ? `Drive the changed screens in the browser already running outside your sandbox. Connect to ${browserUrl} (DESLOP_BROWSER_URL) over the Chrome DevTools Protocol, for example with Playwright's chromium.connectOverCDP. Close the pages you open. Deslop stops the browser after the turn.`
     : 'Drive the changed screens in a headless browser of your choice.'
-  const screen = `Then start the app yourself, using the notes and guidance below. ${browser} Never click, open or navigate to a link whose scheme is not http or https (mailto:, tel:, sms:, and so on): the operating system hands it to a desktop app such as Mail. Check such links by reading their href. Your commands cannot list processes, so ps and pkill fail: keep the id of each server you start ($!) and stop it with kill before you finish.`
+  const screen = `Then start the app yourself, using the notes and guidance below. ${browser} Never click, open or navigate to a link whose scheme is not http or https (mailto:, tel:, sms:, and so on): the operating system hands it to a desktop app such as Mail. Check such links by reading their href. Choose a free port, since another app may hold the usual one. Your commands cannot list processes, so ps and pkill fail: keep the id of each server you start ($!) and stop it with kill before you finish.`
 
   return [
     `The checks pass. Now try the change yourself to find bugs the checks missed. Try mode: ${mode}.`,

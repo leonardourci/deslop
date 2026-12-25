@@ -203,6 +203,8 @@ function restrictTryCommands({
       TMPPREFIX: `${tryDir}/zsh`,
       CLAUDE_CODE_TMPDIR: tryDir,
       CLAUDE_ENV_FILE: commandsFile,
+      // KEEP: The turn would otherwise wait for a slow command that Claude moved to the background.
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
       GH_CONFIG_DIR: tryDir,
       GIT_CONFIG_COUNT: String(index + 1),
       [`GIT_CONFIG_KEY_${index}`]: 'protocol.allow',

@@ -24,7 +24,7 @@ process.stdin.on('end', () => {
     findings: fs.readFileSync(process.env.DESLOP_FINDINGS_FILE, 'utf8'),
     tryDir: process.env.DESLOP_TRY_DIR,
     browserUrl: process.env.DESLOP_BROWSER_URL,
-    tryEnv: [process.env.TMPDIR, process.env.GH_CONFIG_DIR, process.env.GIT_CONFIG_KEY_0 + '=' + process.env.GIT_CONFIG_VALUE_0],
+    tryEnv: [process.env.TMPDIR, process.env.GH_CONFIG_DIR, process.env.GIT_CONFIG_KEY_0 + '=' + process.env.GIT_CONFIG_VALUE_0, process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS],
   });
   const action = state.actions.shift() || {};
   if (action.block) {

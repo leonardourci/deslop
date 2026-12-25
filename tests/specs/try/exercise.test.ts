@@ -72,6 +72,7 @@ test(
         calls[1].tryDir,
         calls[1].tryDir,
         'protocol.allow=never',
+        '1',
       ],
     )
     assert.equal(
