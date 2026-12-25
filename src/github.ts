@@ -429,7 +429,10 @@ export function checkStates({
     name => {
       const matches = [...latest.values()].filter(check => check.name === name)
 
-      return matches.length ? matches.map(check => ({ ...check, running })) : [{
+      return matches.length ? matches.map(check => ({
+        ...check,
+        running,
+      })) : [{
         name,
         state: running ? 'waiting' : 'missing',
         running,
@@ -676,7 +679,10 @@ function checksFinished({ checks }: { checks: CheckState[] }) {
 }
 
 function awaitsReplacement({ checks }: { checks: CheckState[] }) {
-  return checks.every(({ state, running }) => !running && (DECIDED.has(state) || REPLACEABLE.has(state)))
+  return checks.every(({
+    state,
+    running,
+  }) => !running && (DECIDED.has(state) || REPLACEABLE.has(state)))
 }
 
 async function ask({

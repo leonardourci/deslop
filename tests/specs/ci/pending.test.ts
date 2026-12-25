@@ -142,16 +142,37 @@ test(
       t,
       state: {
         checks: [
-          success({ id: 1, name: 'Scope' }),
-          { id: 2, name: 'Tests', status: 'completed', conclusion: 'cancelled' },
-          { id: 3, name: 'Other job', status: 'queued' },
+          success({
+            id: 1,
+            name: 'Scope',
+          }),
+          {
+            id: 2,
+            name: 'Tests',
+            status: 'completed',
+            conclusion: 'cancelled',
+          },
+          {
+            id: 3,
+            name: 'Other job',
+            status: 'queued',
+          },
         ],
         checksLater: [{
           minute: FIRST_JOB_MINUTES,
           checks: [
-            success({ id: 1, name: 'Scope' }),
-            success({ id: 4, name: 'Tests' }),
-            success({ id: 3, name: 'Other job' }),
+            success({
+              id: 1,
+              name: 'Scope',
+            }),
+            success({
+              id: 4,
+              name: 'Tests',
+            }),
+            success({
+              id: 3,
+              name: 'Other job',
+            }),
           ],
         }],
       },

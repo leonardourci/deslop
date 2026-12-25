@@ -154,7 +154,12 @@ function reviewedBy({
     'TOKEN=fixture',
   )
   writeFileSync(
-    join(root, 'build', 'api', '.env.test'),
+    join(
+      root,
+      'build',
+      'api',
+      '.env.test',
+    ),
     'TOKEN=fixture',
   )
   writeFileSync(
