@@ -112,6 +112,18 @@ test('an invalid repo config is refused before any agent call', t => {
         /agentTimeoutMinutes/,
       ],
       [
+        { commandTimeoutMinutes: 30 },
+        /commandTimeoutMinutes must map command names to minutes/,
+      ],
+      [
+        { commandTimeoutMinutes: { tests: 0 } },
+        /commandTimeoutMinutes\["tests"\] must be a positive number/,
+      ],
+      [
+        { commandTimeoutMinutes: { browser: 30 } },
+        /commandTimeoutMinutes names an unknown command: browser/,
+      ],
+      [
         { agentTimeoutMinutes: -1 },
         /agentTimeoutMinutes/,
       ],

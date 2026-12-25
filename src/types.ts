@@ -23,6 +23,7 @@ export type Config = MopSettings & {
   kinds: Kind[]
   instructions?: Record<string, string | false>
   checkFixAttempts?: number
+  commandTimeoutMinutes?: Record<string, number>
   reviewerModels?: Record<string, ModelChoice>
   agentTimeoutMinutes?: number
   reviewers?: Record<string, Provider>
