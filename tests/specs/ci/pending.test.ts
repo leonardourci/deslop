@@ -8,6 +8,7 @@ import { successes } from '../../helpers/read-published-successes.ts'
 
 const FIRST_JOB_MINUTES = 12
 const REPLACED_AFTER_MINUTES = 2
+const TWO_HOURS_MS = 7_200_000
 
 const queued = {
   id: 1,
@@ -31,9 +32,11 @@ const success = ({
 function pushedRepo({
   t,
   state,
+  asleepMs,
 }: {
   t: TestContext
   state: object
+  asleepMs?: number
 }) {
   const f = createScratchRepo({ t: t })
   f.config.kinds[0].checks = [
@@ -46,6 +49,7 @@ function pushedRepo({
   fastForwardCiWaits({
     f,
     speed: 1,
+    asleepMs,
   })
   f.save({
     value: {
@@ -73,6 +77,35 @@ test(
   t => {
     const f = pushedRepo({
       t,
+      state: {
+        checks: [queued],
+        checksLater: [
+          {
+            minute: FIRST_JOB_MINUTES,
+            checks: [
+              success({
+                id: 1,
+                name: 'Scope',
+              }),
+              success({
+                id: 2,
+                name: 'Tests',
+              }),
+            ],
+          },
+        ],
+      },
+    })
+    passed({ result: run({ f }) })
+  },
+)
+
+test(
+  'checks are still waited for after the computer slept for two hours',
+  t => {
+    const f = pushedRepo({
+      t,
+      asleepMs: TWO_HOURS_MS,
       state: {
         checks: [queued],
         checksLater: [

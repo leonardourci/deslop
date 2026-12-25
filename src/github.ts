@@ -1,3 +1,4 @@
+import { awakeMs } from './awake-time.ts'
 import { optionalGit } from './git.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import { execute, git, DeslopError, interruptionSignal } from './process.ts'
@@ -456,9 +457,9 @@ export async function waitForChecks({
   pollMs?: number
   missingMs?: number
 }) {
-  const started = Date.now()
+  const started = awakeMs()
   const refusedBefore = refusedMs
-  const waited = () => Date.now() - started - (refusedMs - refusedBefore)
+  const waited = () => awakeMs() - started - (refusedMs - refusedBefore)
   const known: Pages = new Map()
   let checks: CheckState[] = names.map(name => ({
     name,
@@ -789,10 +790,10 @@ async function askAgain({
   }
 
   const ms = refusal + GITHUB_CLOCK_SKEW_MS
-  const started = Date.now()
-  process.stderr.write(`GitHub refused: rate limit; asking again at ${new Date(started + ms).toISOString()}\n`)
+  const started = awakeMs()
+  process.stderr.write(`GitHub refused: rate limit; asking again at ${new Date(Date.now() + ms).toISOString()}\n`)
   await pause({ ms })
-  refusedMs += Date.now() - started
+  refusedMs += awakeMs() - started
 
   return await ask(request)
 }

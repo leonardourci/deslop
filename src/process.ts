@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import type { Writable } from 'node:stream'
+import { afterAwake } from './awake-time.ts'
 
 const DEFAULT_TIMEOUT_MS = 900000
 const OUTPUT_TAIL_LENGTH = 4000
@@ -102,7 +103,7 @@ export async function execute({
 
       stoppedBy = reason
       timedOut = reason === 'timeout'
-      clearTimeout(timer)
+      stopTimer?.()
       kill({ signal: 'SIGTERM' })
       terminated = new Promise(resolve => {
         escalation = setTimeout(
@@ -118,17 +119,17 @@ export async function execute({
       })
     }
 
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let stopTimer: (() => void) | undefined
 
     const startTimer = () => {
       if (stoppedBy) {
         return
       }
 
-      timer = setTimeout(
-        () => terminate({ reason: 'timeout' }),
-        timeoutMs,
-      )
+      stopTimer = afterAwake({
+        ms: timeoutMs,
+        run: () => terminate({ reason: 'timeout' }),
+      })
     }
 
     if (!timeoutStart) {
@@ -240,7 +241,7 @@ export async function execute({
     child.on(
       'error',
       error => {
-        clearTimeout(timer)
+        stopTimer?.()
         clearTimeout(escalation)
         cleanup()
         reject(error)
@@ -276,7 +277,7 @@ export async function execute({
         status,
         signal,
       ) => {
-        clearTimeout(timer)
+        stopTimer?.()
         await terminated
         cleanup()
         writeOutput({ chunk: pending })

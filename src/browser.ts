@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { get } from 'node:http'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
+import { awakeSignal } from './awake-time.ts'
 import { DeslopError } from './process.ts'
 
 const START_TIMEOUT_MS = 30_000
@@ -211,7 +212,7 @@ export async function startTryBrowser({
     }
   }
 
-  const signal = AbortSignal.timeout(START_TIMEOUT_MS)
+  const signal = awakeSignal({ ms: START_TIMEOUT_MS })
 
   const starting = () => !signal.aborted && child.exitCode === null && child.signalCode === null
 
