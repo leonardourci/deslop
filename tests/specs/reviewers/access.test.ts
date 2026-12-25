@@ -335,7 +335,7 @@ test(
   'the real Codex sandbox lets a review read the repository and nothing private, and write only what it covers',
   {
     skip: !realCodex
-      ? 'needs an installed Codex'
+      ? 'needs the Codex macOS sandbox'
       : false,
   },
   async t => {
@@ -492,7 +492,7 @@ test(
 
 test(
   'the real Codex try sandbox refuses secrets inside an ignored directory',
-  { skip: !realCodex ? 'needs an installed Codex' : false },
+  { skip: !realCodex ? 'needs the Codex macOS sandbox' : false },
   async t => {
     const {
       f,
