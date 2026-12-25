@@ -7,6 +7,7 @@ import { answer } from '../../helpers/answer-question.ts'
 import { passed, asked } from '../../helpers/run-deslop.ts'
 
 const IMPORT_END = 2
+const OTHER_IMPORT = 4
 const EARLY_LINE = 8
 const BRANCH_LINE = 15
 const LATE_LINE = 30
@@ -211,6 +212,7 @@ test(
       'import {',
       '  first,',
       '} from \'./first.js\'',
+      'import { foo } from \'./foo.js\'',
       ...Array.from(
         { length: 30 },
         (
@@ -258,12 +260,16 @@ test(
     )
       .with(FIXED_NEIGHBOUR, 'fixed(adjacent)')
     const cleaned = kept.with(
+      OTHER_IMPORT,
+      'import { foobar } from \'./foo.js\'',
+    ).with(
       EARLY_LINE,
       'tidied(early)',
-    ).with(
-      LATE_LINE,
-      'tidied(late)',
     )
+      .with(
+        LATE_LINE,
+        'tidied(late)',
+      )
       .with(OLD_NEIGHBOUR, 'tidied(adjacent)')
       .with(kept.length - 1, 'tidied(final)   ')
     f.save({

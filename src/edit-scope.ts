@@ -8,6 +8,7 @@ import type { LineRange } from './diff.ts'
 const SLACK_LINES = 3
 const CHECK_FIX_SLACK_LINES = 1
 const IMPORT_LINE = /^\s*(?:import\b.*|from\s.+\simport\b.*|\}\s*from\s.*|use\s.+;|#include\b.*|(?:const|let|var)\b.*\brequire\(.*)$/
+const NAME_OR_MODULE = /'[^']*'|"[^"]*"|[\w$]+/g
 const IMPORT_MEMBER = /^\s*(?:(?:type\s+)?[\w$]+(?:\s+as\s+[\w$]+)?,?)?\s*$/
 type Hunk = {
   start: number
@@ -68,7 +69,10 @@ function workingHunks({
   const files = new Map<string, Hunk[]>()
   let current: Hunk[] | undefined
 
-  const lines = diff.endsWith('\n') ? diff.slice(0, -1).split('\n') : diff.split('\n')
+  const lines = diff.endsWith('\n') ? diff.slice(
+    0,
+    -1,
+  ).split('\n') : diff.split('\n')
 
   lines.forEach(line => {
     if (line.startsWith('diff --git ')) {
@@ -292,11 +296,12 @@ function onlyImports({
   hunk: Hunk
 }) {
   const removed = hunk.lines.filter(line => line.startsWith('-'))
-  const added = hunk.lines.slice(1).filter(line => line.startsWith('+'))
+  const added = new Set(hunk.lines.slice(1).filter(line => line.startsWith('+'))
     .join('\n')
+    .match(NAME_OR_MODULE))
 
-  if (removed.some(line =>
-    !IMPORT_LINE.test(line.slice(1)) || line.match(/[\w$]+/g).some(word => !added.includes(word)))) {
+  if (removed.some(line => !IMPORT_LINE.test(line.slice(1)) ||
+    line.match(NAME_OR_MODULE).some(name => !added.has(name)))) {
     return false
   }
 
