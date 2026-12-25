@@ -83,19 +83,40 @@ function claudeUsage({
   }
 }
 
+function callTokens({
+  session,
+  previous,
+}: {
+  session?: Tokens
+  previous?: Tokens
+}) {
+  return session && previous && session.out >= previous.out
+    ? {
+      in: session.in - previous.in,
+      cached: session.cached - previous.cached,
+      out: session.out - previous.out,
+    }
+    : session
+}
+
 export function agentUsage({
   provider,
   output,
   model,
   settings,
   previousSessionUsd,
+  previousSessionTokens,
 }: {
   provider: string
   output: string
   model?: string
   settings: Settings
   previousSessionUsd?: number
-}): Omit<AgentCost, 'call'> & { sessionUsd?: number } {
+  previousSessionTokens?: Tokens
+}): Omit<AgentCost, 'call'> & {
+  sessionUsd?: number
+  sessionTokens?: Tokens
+} {
   if (provider === 'claude') {
     return claudeUsage({
       provider,
@@ -105,7 +126,11 @@ export function agentUsage({
     })
   }
 
-  const tokens = provider === 'codex' ? codexUsage({ output }) : undefined
+  const sessionTokens = provider === 'codex' ? codexUsage({ output }) : undefined
+  const tokens = callTokens({
+    session: sessionTokens,
+    previous: previousSessionTokens,
+  })
   const prices = settings.prices ?? {}
   const modelPrice = model && Object.hasOwn(
     prices,
@@ -121,6 +146,7 @@ export function agentUsage({
     provider,
     model,
     tokens,
+    sessionTokens,
     usd: tokens && price
       ? (
         tokens.in * price.in + tokens.cached * price.cached + tokens.out * price.out

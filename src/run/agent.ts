@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { git, DeslopError } from '../process.ts'
-import { review } from '../review.ts'
+import { goOnPrompt, readCompletion, review, reviewerName } from '../review.ts'
 import { dirtyPaths, gitState } from '../git.ts'
 import { reviewScope, assertInstructionScope, instructionPath } from '../scope.ts'
 import { enforceEditScope, prRegion } from '../edit-scope.ts'
@@ -10,9 +10,14 @@ import type { Reverted } from '../edit-scope.ts'
 import { addQuestions, findingsQuestions, questionCounts, saveQuestions } from '../questions.ts'
 import type { QuestionBook } from '../questions.ts'
 import { addCost } from '../cost.ts'
-import type { Config, Places, RunData, RunOptions, Session, Settings } from '../types.ts'
+import type { Config, Places, Reviewer, RunData, RunOptions, Session, Settings } from '../types.ts'
+import { discardEdits } from './git.ts'
 
 const PATCH_ID_LENGTH = 8
+const REVIEW_TURNS: (number | string)[] = [
+  0,
+  're-review',
+]
 
 export type QuestionContext = {
   file: string
@@ -66,68 +71,125 @@ export async function agentEdits({
     cwd: places.root,
     base,
     paths,
+    wholeFiles: questions.wholeFiles,
     config,
   })
   const projectRoot = `\nProject root: ${places.root}\n`
   const scopePrompt = tryDir
     ? projectRoot
     : `${projectRoot}Editable tracked instruction files in this diff: ${JSON.stringify(scope.instructionFiles)}\nExisting untracked/ignored paths are excluded: ${JSON.stringify(scope.excluded)}\n${paths ? 'New normal source/test files are allowed' : 'New test files are allowed; other new files are outside the PR'}; other instruction files and git metadata are not.\n`
-  writeFileSync(
-    file,
-    data.findings,
-  )
+  const findingsBefore = data.findings
   const call = agentCallName({
     turn,
     mode: data.mode,
   })
   step({ name: call })
-  let result, failure
 
-  try {
-    result = await review({
-      cwd: places.root,
-      common: places.common,
-      choices,
-      config,
-      settings,
-      prompt: prompt + scopePrompt,
-      findingsFile: file,
-      tryDir,
-      browserUrl,
-      scope,
-      session,
-      model: options.reviewerModel,
-      effort: options.reviewerEffort,
-      agentTimeoutMinutes: options.agentTimeoutMinutes,
-      call,
-    })
-  } catch (error) {
-    failure = error
-  }
-
-  data.findings = existsSync(file) ? readFileSync(
-    file,
-    'utf8',
-  ) : ''
-  save()
-
-  if (result) {
+  const callReviewer = async ({
+    request,
+    resumed,
+    reviewers,
+    log,
+  }: {
+    request: string
+    resumed?: Session
+    reviewers: string[]
+    log: string
+  }) => {
     writeFileSync(
-      join(
-        dir,
-        `agent-${turn}.log`,
-      ),
-      result.output,
+      file,
+      data.findings,
     )
-    data.cost = addCost({
-      cost: data.cost,
-      call: {
+    let result: Awaited<ReturnType<typeof review>> | undefined
+    let failure: (Error & { code?: string }) | undefined
+
+    try {
+      result = await review({
+        cwd: places.root,
+        common: places.common,
+        choices: reviewers,
+        config,
+        settings,
+        prompt: request,
+        findingsFile: file,
+        tryDir,
+        browserUrl,
+        scope,
+        session: resumed,
+        model: options.reviewerModel,
+        effort: options.reviewerEffort,
+        agentTimeoutMinutes: options.agentTimeoutMinutes,
         call,
-        ...result.usage,
-      },
+      })
+    } catch (error) {
+      failure = error
+    }
+
+    const completion = readCompletion({
+      findings: existsSync(file) ? readFileSync(
+        file,
+        'utf8',
+      ) : '',
     })
+    data.findings = completion.findings
+
+    if (result) {
+      recordCall({
+        data,
+        call,
+        result,
+        file: join(
+          dir,
+          `agent-${log}.log`,
+        ),
+      })
+    }
+
     save()
+
+    return {
+      result,
+      failure,
+      completion,
+    }
   }
+
+  const reviewing = REVIEW_TURNS.includes(turn)
+  const log = [
+    turn,
+    ...(data.incompleteReviews ?? []).map(({ provider }) => `after-${provider}`),
+  ].join('-')
+  let outcome = await callReviewer({
+    request: prompt + scopePrompt,
+    resumed: session,
+    reviewers: choices,
+    log,
+  })
+
+  if (reviewing && outcome.completion.stopped && resumable({
+    config,
+    session: outcome.result?.session,
+  })) {
+    const { provider } = outcome.result.session
+    const continued = await callReviewer({
+      request: goOnPrompt({
+        reason: outcome.completion.reason,
+        findingsFile: file,
+      }),
+      resumed: outcome.result.session,
+      reviewers: [provider],
+      log: `${log}-continued`,
+    })
+
+    assertReplaceable({ failure: continued.failure })
+    outcome = continued.result ? continued : outcome
+  }
+
+  const {
+    result,
+    failure,
+    completion,
+  } = outcome
 
   if ((await gitState({ cwd: places.root })) !== before) {
     const message = 'Agent changed git state; deslop refuses to commit, push or mark this run'
@@ -145,6 +207,20 @@ export async function agentEdits({
 
   if (failure) {
     throw failure
+  }
+
+  if (reviewing) {
+    await requireCompleteReview({
+      cwd: places.root,
+      data,
+      call,
+      reviewer: {
+        provider: result.usage.provider,
+        model: result.usage.model,
+      },
+      completion,
+      findingsBefore,
+    })
   }
 
   if (turn === 0) {
@@ -170,6 +246,7 @@ export async function agentEdits({
         wholeFiles: questions.wholeFiles,
       }),
       includeNewFiles: !tryDir,
+      linesOnly: typeof turn === 'number' && turn > 0,
     })
   recordQuestions({
     questions,
@@ -189,6 +266,145 @@ export async function agentEdits({
   ]
 
   return result.session
+}
+
+export async function reviewEdits({ ...turn }: Parameters<typeof agentEdits>[0]) {
+  try {
+    return await agentEdits(turn)
+  } catch (error) {
+    return await reviewWithOther({
+      error,
+      turn,
+    })
+  }
+}
+
+async function reviewWithOther({
+  error,
+  turn,
+}: {
+  error: Error & { code?: string }
+  turn: Parameters<typeof agentEdits>[0]
+}) {
+  const provider = error.code === 'REVIEW_INCOMPLETE'
+    ? turn.choices.find(choice =>
+      !turn.data.incompleteReviews.some(entry => entry.provider === choice))
+    : undefined
+
+  if (!provider) {
+    throw error
+  }
+
+  return await agentEdits({
+    ...turn,
+    choices: [provider],
+    options: {
+      ...turn.options,
+      reviewerModel: undefined,
+      reviewerEffort: undefined,
+    },
+  })
+}
+
+function assertReplaceable({ failure }: { failure?: Error & { code?: string } }) {
+  if (failure && ![
+    'COMMAND',
+    'ENOENT',
+    'REVIEW_UNAVAILABLE',
+  ].includes(failure.code)) {
+    throw failure
+  }
+}
+
+function recordCall({
+  data,
+  call,
+  result,
+  file,
+}: {
+  data: RunData
+  call: string
+  result: Awaited<ReturnType<typeof review>>
+  file: string
+}) {
+  writeFileSync(
+    file,
+    result.output,
+  )
+  data.cost = addCost({
+    cost: data.cost,
+    call: {
+      call,
+      ...result.usage,
+    },
+  })
+
+  if (result.unavailable.length) {
+    data.incompleteReviews = [
+      ...(data.incompleteReviews ?? []),
+      ...result.unavailable.map(entry => ({
+        ...entry,
+        call,
+        findings: '',
+      })),
+    ]
+  }
+}
+
+function resumable({
+  config,
+  session,
+}: {
+  config: Config
+  session?: Session
+}) {
+  const custom = config.reviewers?.[session?.provider]
+
+  return Boolean(session?.id && (!custom || custom.resume))
+}
+
+async function requireCompleteReview({
+  cwd,
+  data,
+  call,
+  reviewer,
+  completion,
+  findingsBefore,
+}: {
+  cwd: string
+  data: RunData
+  call: string
+  reviewer: Reviewer
+  completion: ReturnType<typeof readCompletion>
+  findingsBefore: string
+}) {
+  if (completion.complete) {
+    data.reviewedBy = {
+      ...reviewer,
+      basis: completion.basis,
+    }
+
+    return
+  }
+
+  delete data.reviewedBy
+  data.findings = findingsBefore
+  data.incompleteReviews = [
+    ...(data.incompleteReviews ?? []),
+    {
+      ...reviewer,
+      call,
+      reason: completion.reason,
+      findings: completion.findings,
+    },
+  ]
+  await discardEdits({ cwd })
+  throw new DeslopError(
+    'REVIEW_INCOMPLETE',
+    `No complete review, so nothing was approved. ${data.incompleteReviews
+      .map(entry => `${reviewerName({ reviewer: entry })}: ${entry.reason}`)
+      .join('; ')}`,
+  )
 }
 
 function assertAgentTimeoutState({

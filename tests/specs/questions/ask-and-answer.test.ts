@@ -456,7 +456,7 @@ test(
     const f = createScratchRepo({ t })
     const s = f.load()
     s.actions = [
-      { findings: 'Question [blocker] base.txt:1: Update the base value?\nQuestion [later] work.txt:1: Add a final line?\n' },
+      { findings: 'Question [blocker] base.txt:1: Update the base value?\nQuestion later work.txt:1: Add a final line?\n' },
       {
         files: {
           'base.txt': 'unrequested edit',
@@ -618,6 +618,7 @@ test(
         files: { 'base.txt': 'edited by the agent' },
         findings: 'Question [later] check.cjs:1: Print the failing value too?\n',
       },
+      { exit: 3 },
       { exit: 3 },
     ]
     f.save({ value: s })

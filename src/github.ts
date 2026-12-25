@@ -19,6 +19,7 @@ type CheckState = {
   name: string
   state: string
   url?: string | null
+  running?: boolean
 }
 type Page = {
   etag?: string
@@ -52,6 +53,18 @@ const FINISHED = new Set([
   'stale',
   'neutral',
   'skipped',
+])
+
+const REPLACEABLE = new Set([
+  'missing',
+  'cancelled',
+  'stale',
+])
+const DECIDED = new Set([
+  'success',
+  'failure',
+  'error',
+  'timed_out',
 ])
 
 type Request = {
@@ -410,13 +423,19 @@ export function checkStates({
     }
   })
 
+  const running = runs.some(run => run.status !== 'completed')
+
   return names.flatMap(
     name => {
       const matches = [...latest.values()].filter(check => check.name === name)
 
-      return matches.length ? matches : [{
+      return matches.length ? matches.map(check => ({
+        ...check,
+        running,
+      })) : [{
         name,
-        state: 'missing',
+        state: running ? 'waiting' : 'missing',
+        running,
       }]
     },
   )
@@ -447,6 +466,7 @@ export async function waitForChecks({
   }))
   let lastError
   let repo
+  let unansweredSince: number | undefined
 
   const poll = async () => {
     try {
@@ -459,12 +479,9 @@ export async function waitForChecks({
         known,
       })
       lastError = null
+      unansweredSince = awaitsReplacement({ checks }) ? unansweredSince ?? waited() : undefined
 
-      return checksFinished({
-        checks,
-        waitedMs: waited(),
-        missingMs,
-      })
+      return checksFinished({ checks }) || waited() - unansweredSince >= missingMs
     } catch (error) {
       rethrowInterruption({ error })
 
@@ -487,24 +504,17 @@ export async function waitForChecks({
     done = await poll()
   }
 
-  if (done) {
-    return checks
-  }
-
-  if (lastError) {
+  if (!done && lastError) {
     throw new DeslopError(
       'GITHUB_UNREACHABLE',
       `GitHub unreachable; rerun with --local (${lastError.message})`,
     )
   }
 
-  return checks.map(check =>
-    FINISHED.has(check.state)
-      ? check
-      : {
-        ...check,
-        state: `wait_timeout (${check.state})`,
-      })
+  return checks.map(check => ({
+    ...check,
+    pending: REPLACEABLE.has(check.state) || !FINISHED.has(check.state) ? check.state : undefined,
+  }))
 }
 
 export async function commitStatus({
@@ -661,42 +671,18 @@ function rethrowInterruption({ error }) {
   }
 }
 
-function checksFinished({
-  checks,
-  waitedMs,
-  missingMs,
-}: {
-  checks: CheckState[]
-  waitedMs: number
-  missingMs: number
-}) {
-  if (
-    checks.some(
-      check =>
-        FINISHED.has(check.state) &&
-            ![
-              'success',
-              'failure',
-              'error',
-              'timed_out',
-            ].includes(check.state),
-    )
-  ) {
-    return true
-  }
+function checksFinished({ checks }: { checks: CheckState[] }) {
+  const blocked = checks.some(({ state }) =>
+    FINISHED.has(state) && !DECIDED.has(state) && !REPLACEABLE.has(state))
 
-  if (checks.every(check => FINISHED.has(check.state))) {
-    return true
-  }
+  return blocked || checks.every(({ state }) => DECIDED.has(state))
+}
 
-  if (
-    waitedMs >= missingMs &&
-        checks.some(check => check.state === 'missing')
-  ) {
-    return true
-  }
-
-  return false
+function awaitsReplacement({ checks }: { checks: CheckState[] }) {
+  return checks.every(({
+    state,
+    running,
+  }) => !running && (DECIDED.has(state) || REPLACEABLE.has(state)))
 }
 
 async function ask({

@@ -242,6 +242,9 @@ test(
       path: at({ path: '.git' }),
       access: 'read',
     })))
-    assert.ok(!trying.includes(JSON.stringify(at({ path: '.agents/ignored.md' }))))
+    assert.ok(trying.includes(rule({
+      path: at({ path: '.agents/ignored.md' }),
+      access: 'deny',
+    })))
   },
 )

@@ -7,7 +7,8 @@ import { liveOwner } from '../local.ts'
 import { dirtyPaths, optionalGit } from '../git.ts'
 import { branchInfo, originBranch } from '../github.ts'
 import { publishSuccess } from '../publication.ts'
-import type { Places } from '../types.ts'
+import { reviewerName } from '../review.ts'
+import type { Places, Reviewer } from '../types.ts'
 import type { CliOptions } from './options.ts'
 
 type PublicationContext = {
@@ -17,6 +18,7 @@ type PublicationContext = {
   marker: {
     ciChecks?: string[]
     requiredCI?: string[]
+    reviewedBy: Reviewer
     questions?: { blockers: number }
   }
 }
@@ -120,6 +122,7 @@ export async function status({
     marker?.version === 1 &&
     marker.head === head &&
     marker.verdict === 'passed' &&
+    marker.reviewedBy &&
     Array.isArray(marker.checks) &&
     marker.checks.every(check => check?.ok === true)
 
@@ -135,7 +138,7 @@ export async function status({
       ? `scope: deslop clean ${marker.paths.join(' ')}\n`
       : ''
   console.log(
-    `marker: current, head ${head}\n${scope}details: ${marker.run}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)`,
+    `marker: current, head ${head}\n${scope}review: ${reviewerName({ reviewer: marker.reviewedBy })}, complete\ndetails: ${marker.run}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)`,
   )
 
   if (marker.questions?.open) {
@@ -218,6 +221,7 @@ async function attemptPublication({
     branch: remoteBranch,
     config,
     selection,
+    reviewedBy: marker.reviewedBy,
     blockers: marker.questions?.blockers ?? 0,
   })
   console.log(`status: ${published ? 'published' : statusReason}`)

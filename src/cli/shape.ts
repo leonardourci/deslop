@@ -10,7 +10,7 @@ export const SHAPE = {
     source: 'file|pr|none',
     pr: 12,
   },
-  verdict: 'passed|failed|stopped',
+  verdict: 'passed|failed|stopped|pending',
   upgradeWarning: 'deslop 0.3.1 is available (this repo runs 0.3.0). Run: deslop upgrade',
   head: 'commit',
   checks: [
@@ -30,6 +30,20 @@ export const SHAPE = {
   commits: ['commit'],
   newFiles: ['new.test.js'],
   findings: 'the agent findings text, verbatim',
+  reviewedBy: {
+    provider: 'codex',
+    model: 'model name; reviewedBy is missing when no review was completed',
+    basis: 'opened: the files it opened | the diff was enough: why',
+  },
+  incompleteReviews: [
+    {
+      provider: 'codex',
+      model: 'model name',
+      call: 'review|check-fix 1|try',
+      reason: 'what stopped the reviewer',
+      findings: 'what it wrote before stopping; its edits were discarded',
+    },
+  ],
   review: {
     reusedFrom: 'commit whose passed review this run reused',
     record: '/path/to/that/record.json',

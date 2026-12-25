@@ -6,7 +6,7 @@ Run deslop on committed, clean work on a branch: `deslop`. It reviews the branch
 
 - `0`: green, no open questions. Proof is on HEAD.
 - `2`: green, with open questions. Proof is on HEAD; the GitHub `deslop` status stays red while a blocker question is open.
-- `1`: red, an error, or stopped. No proof.
+- `1`: red, an error, or stopped. No proof. `REVIEW_INCOMPLETE` means neither reviewer finished its review: read the reasons it prints, fix what stopped them and run deslop again. `CI_PENDING` means nothing failed: the review is complete and CI has not finished. Run `deslop` again when it has; that reuses the review and makes no agent call.
 
 `deslop status` uses the same codes for the current commit: `0` current proof, `2` current proof with open questions, `1` missing or stale proof. A detached run returns at once, so read its result with `deslop status` or from `questions` in its run file.
 

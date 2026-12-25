@@ -5,13 +5,13 @@ import { join } from 'node:path'
 import { stoppable } from './process.ts'
 import { loadConfig, loadSettings } from './config.ts'
 import { branchInfo } from './github.ts'
-import { reviewerChoices, requireReviewer } from './review.ts'
+import { reviewerChoices, requireReviewer, withSecondReviewer } from './review.ts'
 import { exclusiveRun, liveOwner } from './local.ts'
 import { tryOverride } from './try.ts'
 import type { LiveRun, Places, RunOptions } from './types.ts'
 import { readIntent } from './run/records.ts'
 import { cleanTree, stopOutcome } from './run/git.ts'
-import { reviewRun } from './run/review.ts'
+import { endedVerdict, reviewRun } from './run/review.ts'
 
 const JSON_INDENT = 2
 
@@ -155,13 +155,18 @@ async function performCheckedRun({
   })
   const config = await loadConfig({ places })
   const settings = loadSettings({ home: places.home })
-  const choices = reviewerChoices({
+  const chosen = reviewerChoices({
     override: options.reviewer,
     settings,
   })
   requireReviewer({
     cwd: places.root,
-    choices,
+    choices: chosen,
+    config,
+  })
+  const choices = withSecondReviewer({
+    cwd: places.root,
+    choices: chosen,
     config,
   })
   const intent = readIntent({
@@ -261,7 +266,7 @@ async function performCheckedRun({
     const failure = stopOutcome({ error })
     write({
       change: {
-        status: failure.code === 'STOPPED' ? 'stopped' : 'failed',
+        status: endedVerdict({ code: failure.code }),
         error: {
           code: failure.code || 'ERROR',
           message: failure.message,

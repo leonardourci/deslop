@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join, resolve, relative, sep } from 'node:path'
 import { git, DeslopError } from './process.ts'
+import { testFile } from './instructions.ts'
 import type { Config, Scope } from './types.ts'
 
 const INSTRUCTION_ROOTS = [
@@ -9,6 +11,35 @@ const INSTRUCTION_ROOTS = [
   '.codex',
   'skills',
 ]
+const TOOL_FOLDERS = {
+  '/opt': 'read',
+  '/opt/homebrew/var': 'deny',
+  '/usr/local': 'read',
+  '/usr/local/var': 'deny',
+  '/Applications/Xcode.app': 'read',
+  '/Library/Developer': 'read',
+  '/private/var/db/xcode_select_link': 'read',
+  '/private/var/select': 'read',
+}
+const APP_FOLDER = /(?:^|\/)(?:node_modules|\.pnpm-store|\.venv|venv|vendor|target|dist|build|out|coverage|\.next|\.turbo|\.vite|\.expo|\.react-router|\.cache)\/$/
+const NESTED_SECRETS = [
+  '.env',
+  '.env.*',
+  '.dev.vars',
+  '*.pem',
+  '*.key',
+  '*.p12',
+  '*.pfx',
+  '*.jks',
+  '*.keystore',
+].map(name => `**/${name}`)
+const SECRET_VARIABLE = /token|secret|key|password|credential/i
+const ROOT_TEST_FOLDERS = [
+  'test',
+  'tests',
+  '__tests__',
+]
+const TEST_FOLDER = /^(?:.*?\/)??(?:tests?|__tests__|specs?)(?=\/)/
 const split = ({ value }: { value: string }) => value.split('\0').filter(Boolean)
 
 export function regularFile({
@@ -95,11 +126,13 @@ export async function reviewScope({
   cwd,
   base,
   paths,
+  wholeFiles = [],
   config,
 }: {
   cwd: string
   base: string
   paths?: string[]
+  wholeFiles?: string[]
   config: Config
 }) {
   const [
@@ -212,13 +245,21 @@ export async function reviewScope({
     ...new Set([
       ...normalDirectories,
       'src',
-      'test',
-      'tests',
-      '__tests__',
+      ...ROOT_TEST_FOLDERS,
     ]),
   ]
 
   return {
+    writable: writablePaths({
+      cwd,
+      covered: [
+        ...split({ value: diff }),
+        ...wholeFiles,
+      ],
+      tracked: [...trackedFiles],
+      configured,
+      newSources: Boolean(paths),
+    }),
     instructionFiles,
     protectedInstructions,
     excluded,
@@ -227,23 +268,67 @@ export async function reviewScope({
   }
 }
 
+function writablePaths({
+  cwd,
+  covered,
+  tracked,
+  configured,
+  newSources,
+}: {
+  cwd: string
+  covered: string[]
+  tracked: string[]
+  configured: string[]
+  newSources: boolean
+}) {
+  const files = covered.filter(path => regularFile({
+    cwd,
+    path,
+  }))
+  const folders = [
+    ...ROOT_TEST_FOLDERS,
+    ...tracked.filter(testFile).map(path => path.match(TEST_FOLDER)?.[0] ?? dirname(path)),
+    ...(newSources ? files.map(path => dirname(path)) : []),
+  ].filter(folder => folder !== '.')
+
+  return [...new Set([
+    ...files,
+    ...folders,
+  ])].filter(path => !instructionPath({
+    path,
+    configured,
+  }))
+}
+
 export function codexFilesystem({
   cwd,
   common,
   scope,
   findingsFile,
+  program,
   tryDir,
 }: {
   cwd: string
   common: string
   scope: Scope
   findingsFile: string
+  program: string
   tryDir?: string
 }) {
-  const temporary = tryDir ? 'write' : 'read'
   const rules: Record<string, string> = {
-    ':tmpdir': temporary,
-    ':slash_tmp': temporary,
+    ':minimal': 'read',
+    ':tmpdir': tryDir ? 'write' : 'deny',
+    ':slash_tmp': 'deny',
+    ...toolFolders(),
+    [program.endsWith('.js') ? dirname(dirname(program)) : program]: 'read',
+    [cwd]: tryDir ? 'write' : 'read',
+    ...Object.fromEntries((tryDir ? [] : scope.writable).map(path => [
+      resolve(
+        cwd,
+        path,
+      ),
+      'write',
+    ])),
     [join(
       cwd,
       '.git',
@@ -276,7 +361,10 @@ export function codexFilesystem({
     )] = 'write'
   }
 
-  const hidden = tryDir ? ['.deslop'] : scope.excluded
+  const hidden = tryDir ? [
+    '.deslop',
+    ...closedToTry({ scope }),
+  ] : scope.excluded
 
   for (const path of hidden) {
     rules[resolve(
@@ -292,6 +380,67 @@ export function codexFilesystem({
   }
 
   return rules
+}
+
+const toolFolders = () => Object.fromEntries(Object.entries(TOOL_FOLDERS)
+  .filter(([path]) => existsSync(path)))
+
+const closedToTry = ({ scope }: { scope: Scope }) => [
+  ...scope.excluded.filter(path => !APP_FOLDER.test(path)),
+  ...NESTED_SECRETS,
+]
+
+export function claudeSandbox({
+  cwd,
+  common,
+  scope,
+  tryDir,
+  env,
+}: {
+  cwd: string
+  common: string
+  scope: Scope
+  tryDir: string
+  env: NodeJS.ProcessEnv
+}) {
+  const inside = ({ path }: { path: string }) => resolve(
+    cwd,
+    path,
+  )
+
+  return {
+    enabled: true,
+    failIfUnavailable: true,
+    allowUnsandboxedCommands: false,
+    autoAllowBashIfSandboxed: true,
+    filesystem: {
+      denyRead: [
+        homedir(),
+        '/tmp',
+        '/private/tmp',
+        inside({ path: '.deslop' }),
+        ...closedToTry({ scope }).map(path => inside({ path })),
+      ],
+      allowRead: [
+        cwd,
+        common,
+        tryDir,
+      ],
+      allowWrite: [tryDir],
+      denyWrite: [
+        common,
+        inside({ path: '.git' }),
+      ],
+    },
+    network: { allowLocalBinding: true },
+    credentials: {
+      envVars: Object.keys(env).filter(name => SECRET_VARIABLE.test(name))
+        .map(name => ({
+          name,
+          mode: 'deny',
+        })),
+    },
+  }
 }
 
 export function claudeEdits({
@@ -315,17 +464,29 @@ export function claudeEdits({
     /[\\*?[\]]/g,
     '\\$&',
   )
+  const editable = tryDir
+    ? [
+      absolute({ path: '*' }),
+      ...scope.normalDirectories.map(path => `${absolute({ path })}/**`),
+    ]
+    : scope.writable.flatMap(path => [
+      literalPath({ path }),
+      `${literalPath({ path })}/**`,
+    ])
   const allow = [
-    `Edit(${absolute({ path: '*' })})`,
-    ...scope.normalDirectories.map(path => `Edit(${absolute({ path })}/**)`),
+    ...editable.map(path => `Edit(${path})`),
     ...scope.instructionFiles.map(path => `Edit(${absolute({ path })})`),
     `Edit(${literalPath({ path: findingsFile })})`,
     ...(tryDir ? [`Edit(${literalPath({ path: tryDir })}/**)`] : []),
   ]
-  allow.push(...allow.map(rule => rule.replace(
-    /^Edit\(/,
-    'Write(',
-  )))
+  allow.push(
+    ...allow.map(rule => rule.replace(
+      /^Edit\(/,
+      'Write(',
+    )),
+    `Read(${literalPath({ path: findingsFile })})`,
+    ...(tryDir ? [`Read(${literalPath({ path: tryDir })}/**)`] : []),
+  )
   const denied = new Set([
     '.git',
     common,
@@ -338,7 +499,9 @@ export function claudeEdits({
       path => !scope.instructionFiles.includes(path),
     ),
   ])
+  const hidden = tryDir ? scope.excluded.filter(path => !APP_FOLDER.test(path)) : scope.excluded
   const deny = [
+    ...(tryDir ? NESTED_SECRETS.map(path => `Read(${absolute({ path })})`) : []),
     ...(tryDir ? [
       'Bash(git:*)',
       'Bash(gh:*)',
@@ -361,7 +524,7 @@ export function claudeEdits({
     )
   }
 
-  for (const path of scope.excluded) {
+  for (const path of hidden) {
     const literal = literalPath({ path })
     deny.push(
       `Read(${literal})`,

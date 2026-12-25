@@ -2,45 +2,14 @@ import { test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { delimiter, join, resolve } from 'node:path'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
+import { realCodex } from '../../helpers/find-real-codex.ts'
 import { writeFakeBrowser } from '../../helpers/fake-browser.ts'
 import { until } from '../../helpers/watch-detached-run.ts'
 import { running } from '../../helpers/is-process-running.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
-
-const realCodex = process.platform === 'darwin' && process.env.PATH?.split(delimiter)
-  .map(path => resolve(
-    path,
-    'codex',
-  ))
-  .find(path => {
-    try {
-      accessSync(
-        path,
-        constants.X_OK,
-      )
-
-      return statSync(path).isFile()
-    } catch (error) {
-      handleLookupError({ error })
-
-      return false
-    }
-  })
-
-function handleLookupError({ error }: { error: NodeJS.ErrnoException }) {
-  if (![
-    'ENOENT',
-    'ENOTDIR',
-    'EACCES',
-    'EPERM',
-    'ELOOP',
-  ].includes(error.code)) {
-    throw error
-  }
-}
 
 function assertBrowserStopped({ pidFile }: { pidFile: string }) {
   const pid = Number(readFileSync(
@@ -136,6 +105,7 @@ test(
     state.actions = [
       {},
       { exit: 1 },
+      { exit: 1 },
     ]
     f.save({ value: state })
     failed({
@@ -146,7 +116,7 @@ test(
           'fixture',
         ],
       }),
-      code: 'COMMAND',
+      code: 'REVIEW_UNAVAILABLE',
     })
     assert.equal(
       existsSync(f.load().calls[1].tryDir),
@@ -344,7 +314,10 @@ const args = process.argv.slice(2);
 process.stdin.resume();
 process.stdin.on('end', () => {
   console.log(JSON.stringify({ type: 'thread.started', thread_id: 'session-fixture' }));
-  if (!process.env.DESLOP_TRY_DIR) return;
+  if (!process.env.DESLOP_TRY_DIR) {
+    fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE, 'Review complete: yes, opened: work.txt\\n');
+    return;
+  }
   if (!process.env.DESLOP_BROWSER_URL) throw new Error('Missing DESLOP_BROWSER_URL in the UI try turn');
   const profile = args.flatMap((arg, index) => args[index - 1] === '-c' && /^(default_permissions|permissions\\.)/.test(arg) ? ['-c', arg] : []);
   const fetchPage = "fetch(process.env.DESLOP_BROWSER_URL + '/page').then(response => response.text()).then(console.log)";

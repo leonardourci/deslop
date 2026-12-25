@@ -83,6 +83,13 @@ test(
       f.runs().at(-1).review.reusedFrom,
       reviewed,
     )
+    assert.deepEqual(
+      f.runs().at(-1).reviewedBy,
+      {
+        provider: 'fixture',
+        basis: 'opened: work.txt',
+      },
+    )
     passed({ result: f.call({ args: ['status'] }) })
     passed({
       result: f.call({
@@ -406,7 +413,7 @@ test(
     f.commit()
     f.push()
     const state = f.load()
-    state.checks[0].conclusion = 'cancelled'
+    state.checks[0].conclusion = 'action_required'
     f.save({ value: state })
     failed({
       result: f.call({
@@ -502,7 +509,7 @@ test(
     const f = createScratchRepo({ t: t })
     f.push()
     const state = f.load()
-    state.checks[0].conclusion = 'cancelled'
+    state.checks[0].conclusion = 'action_required'
     f.save({ value: state })
     failed({
       result: f.call({

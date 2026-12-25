@@ -9,7 +9,7 @@ const BLOCK = /(<!-- deslop:begin -->)[\s\S]*?(<!-- deslop:end -->)/
 export const PR_BODY_PROMPT = `The intent above is this PR's body. If it needs edits (a template section is missing, a claim has no evidence line, or text no longer matches the diff), write the full suggested body into the findings file between a line ${BODY_START} and a line ${BODY_END}. Change only the lines that need it and keep everything else verbatim, including file trees, checklists and every HTML comment, since tools may read them. Leave the markers out when the body needs no edit. A claim with no evidence line is also a finding.`
 export const PR_TRY_PROMPT = `You may add Evidence lines for what you tried, each ending with "(deslop try)", to the suggested PR body between ${BODY_START} and ${BODY_END} in the findings file; when there is no suggested body yet, start it from the PR body in the intent.`
 
-function splitPrBody({ findings }: { findings: string }) {
+export function splitPrBody({ findings }: { findings: string }) {
   const blocks = new RegExp(
     '^' + BODY_START + '[ \t]*\\r?\\n([\\s\\S]*?)^' + BODY_END + '[ \\t]*\\r?$',
     'gm',

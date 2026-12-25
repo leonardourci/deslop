@@ -2,6 +2,7 @@ import { loadConfig, select } from '../config.ts'
 import { patchId } from '../diff.ts'
 import { github, readChecks, readPages, repository } from '../github.ts'
 import { DeslopError, git } from '../process.ts'
+import { statusReviewer } from '../publication.ts'
 import type { Places } from '../types.ts'
 
 type PullRequest = {
@@ -12,6 +13,11 @@ type PullRequest = {
 type Status = {
   context: string
   state: string
+  description?: string | null
+}
+type ReviewedCommit = {
+  commit: string
+  reviewer: string
 }
 const SHORT_COMMIT = 7
 
@@ -46,7 +52,7 @@ async function changes({
   }
 }
 
-async function deslopPassed({
+async function passedReviewer({
   cwd,
   repo,
   commit,
@@ -60,7 +66,9 @@ async function deslopPassed({
     path: `repos/${repo}/commits/${commit}/statuses?per_page=100`,
   }) as Status[][]
 
-  return pages.flat().find(status => status.context === 'deslop')?.state === 'success'
+  const latest = pages.flat().find(status => status.context === 'deslop')
+
+  return latest?.state === 'success' ? statusReviewer({ description: latest.description }) : undefined
 }
 
 async function reviewedWithSameChanges({
@@ -77,7 +85,7 @@ async function reviewedWithSameChanges({
   nameless?: string[]
   fingerprint: string
   commits: string[]
-}): Promise<string | undefined> {
+}): Promise<ReviewedCommit | undefined> {
   const [
     commit,
     ...rest
@@ -87,18 +95,22 @@ async function reviewedWithSameChanges({
     return undefined
   }
 
-  const same = await deslopPassed({
+  const reviewer = await passedReviewer({
     cwd,
     repo,
     commit,
-  }) && (await changes({
+  })
+  const same = reviewer && (await changes({
     cwd,
     base,
     head: commit,
     nameless,
   })).fingerprint === fingerprint
 
-  return same ? commit : await reviewedWithSameChanges({
+  return same ? {
+    commit,
+    reviewer,
+  } : await reviewedWithSameChanges({
     cwd,
     repo,
     base,
@@ -166,7 +178,7 @@ export async function carry({
   }) : undefined
 
   if (!reviewed) {
-    console.log('carry: none; no earlier head of this pull request passed deslop with the same changes')
+    console.log('carry: none; no earlier head of this pull request has a complete deslop review of the same changes')
 
     return
   }
@@ -212,11 +224,11 @@ export async function carry({
       '-f',
       'state=success',
       '-f',
-      `description=Carried from ${reviewed.slice(
+      `description=Carried from ${reviewed.commit.slice(
         0,
         SHORT_COMMIT,
-      )}: same changes, reviewed and checked`,
+      )}: same changes, reviewed by ${reviewed.reviewer}, complete; checks passed`,
     ],
   })
-  console.log(`carry: from ${reviewed}`)
+  console.log(`carry: from ${reviewed.commit}`)
 }

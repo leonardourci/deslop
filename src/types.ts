@@ -85,13 +85,20 @@ export type Session = {
   id?: string
   choice?: ModelChoice
   costUsd?: number
+  tokens?: Tokens
   commits?: string[]
   context?: {
     findings: string
     paths: string[]
   }
 }
+export type Reviewer = {
+  provider: string
+  model?: string
+  basis?: string
+}
 export type Scope = {
+  writable: string[]
   instructionFiles: string[]
   protectedInstructions: string[]
   excluded: string[]
@@ -127,7 +134,7 @@ export type QuestionCounts = {
 export type LiveRun = {
   id: string
   pid: number
-  status: 'running' | 'passed' | 'failed' | 'stopped'
+  status: 'running' | 'passed' | 'failed' | 'stopped' | 'pending'
   step: string
   startedAt: string
   updatedAt: string
@@ -150,6 +157,7 @@ export type Check = {
   log: string
   failures: Failure[]
   fixable?: boolean
+  pending?: string
 }
 export type RunData = {
   id: string
@@ -171,6 +179,12 @@ export type RunData = {
   commits: string[]
   newFiles: string[]
   findings: string
+  reviewedBy?: Reviewer
+  incompleteReviews?: (Reviewer & {
+    call: string
+    reason: string
+    findings: string
+  })[]
   review?: {
     reusedFrom: string
     record?: string

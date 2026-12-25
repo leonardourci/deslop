@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { commitStatus, github, repository } from '../github.ts'
 import { optionalGit } from '../git.ts'
 import { costLine } from '../cost.ts'
-import type { Config, RunData } from '../types.ts'
+import { reviewerName } from '../review.ts'
+import type { Check, Config, RunData } from '../types.ts'
 
 const MAX_SUMMARY_LINES = 20
 
@@ -56,6 +57,14 @@ function assertPrBodyError({ error }: { error: Error & { code?: string } }) {
   }
 }
 
+function checkOutcome({ check }: { check: Check }) {
+  if (check.pending) {
+    return 'pending'
+  }
+
+  return check.ok ? 'pass' : 'fail'
+}
+
 export function printSummary({
   data,
   path,
@@ -84,7 +93,7 @@ export function printSummary({
   }
 
   for (const check of data.checks) {
-    console.log(`check: ${check.name} ${check.ok ? 'pass' : 'fail'}`)
+    console.log(`check: ${check.name} ${checkOutcome({ check })}`)
   }
 
   if (data.try) {
@@ -116,6 +125,14 @@ export function printSummary({
     console.log(`workflows: ${data.workflowEdits.join(', ')}`)
   }
 
+  for (const reviewer of data.incompleteReviews ?? []) {
+    console.log(`${reviewer.call}: ${reviewerName({ reviewer })} did not complete: ${reviewer.reason}`)
+  }
+
+  if (data.reviewedBy) {
+    console.log(`review: ${reviewerName({ reviewer: data.reviewedBy })}, complete, ${data.reviewedBy.basis}`)
+  }
+
   if (data.review) {
     console.log(data.review.delta ? `review: only changes since ${data.review.reusedFrom}` : `review: reused from ${data.review.reusedFrom}`)
   }
@@ -144,6 +161,28 @@ export function printSummary({
   console.log(
     `commits: ${data.commits.join(', ') || 'none'}${data.unpushed ? ' (local, not pushed)' : ''}\ndetails: ${path}\nshape: deslop shape\nlogs: checks[].log (full logs can be large)\nagents: run deslop help`,
   )
+}
+
+export async function publishPending({
+  cwd,
+  head,
+  branch,
+}: {
+  cwd: string
+  head: string
+  branch: string
+}) {
+  try {
+    await commitStatus({
+      cwd,
+      head,
+      branch,
+      state: 'pending',
+      description: 'Review complete, checks still running',
+    })
+  } catch (error) {
+    assertInvalidationError({ error })
+  }
 }
 
 export async function invalidate({

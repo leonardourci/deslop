@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 import { writeMachineSettings } from '../../helpers/write-machine-settings.ts'
@@ -143,6 +145,64 @@ test(
     assert.equal(
       cost.total.partial,
       false,
+    )
+  },
+)
+
+test(
+  'a resumed Codex call costs what it added to its session',
+  t => {
+    const f = createScratchRepo({ t: t })
+    writeFileSync(
+      join(
+        f.root,
+        'work.txt',
+      ),
+      'bad',
+    )
+    f.commit()
+    const s = f.load()
+    s.actions = [
+      {
+        usage: {
+          input_tokens: 1000,
+          cached_input_tokens: 400,
+          output_tokens: 10,
+        },
+      },
+      {
+        edit: 'good',
+        usage: {
+          input_tokens: 2500,
+          cached_input_tokens: 1700,
+          output_tokens: 30,
+        },
+      },
+    ]
+    f.save({ value: s })
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'codex',
+        ],
+      }),
+    })
+    assert.deepEqual(
+      f.runs()[0].cost.calls.map(({ tokens }) => tokens),
+      [
+        {
+          in: 600,
+          cached: 400,
+          out: 10,
+        },
+        {
+          in: 200,
+          cached: 1300,
+          out: 20,
+        },
+      ],
     )
   },
 )

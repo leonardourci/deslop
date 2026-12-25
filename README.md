@@ -21,6 +21,10 @@ deslop
 
 The [reference](docs/reference.md) covers pinned installs, commands, configuration, review questions and proof. Start with the [agent guide](docs/agents.md) when running deslop from an agent.
 
+## What a reviewer can reach
+
+A reviewer reads the repository and edits only what the review covers. It has no connectors, cannot open ignored files such as `.env` or anything else in your home folder, and has no network. The optional try step, which runs your app after the checks pass, keeps these limits but may read installed dependencies and build output; it is off until a kind or the pull request text turns it on, because its commands may change any file in the repository, Codex has network access there, and a browser started through `tryBrowser` runs outside the sandbox and can open local files. [Details](docs/spec.md#reviewer-access).
+
 ## Contributing
 
 See [development and contribution instructions](docs/reference.md#developing-deslop), the [product contract](docs/spec.md), and the [test conventions](docs/testing.md).

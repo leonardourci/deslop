@@ -45,7 +45,7 @@ for (const [
           status: 'in_progress',
         },
       ],
-      /Tests: wait_timeout \(in_progress\)/,
+      /Tests: in_progress/,
     ],
     [
       'a CI check that never appears is never a pass',

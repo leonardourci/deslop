@@ -8,6 +8,7 @@ import { mergeMain } from '../../helpers/merge-main.ts'
 import { successes } from '../../helpers/read-published-successes.ts'
 
 const PR = '7'
+const SHORT_COMMIT = 7
 
 const head = ({ f }: { f: ReturnType<typeof createScratchRepo> }) => f.git({
   args: [
@@ -36,13 +37,13 @@ const publish = ({ f }: { f: ReturnType<typeof createScratchRepo> }) => {
 const carryAfter = ({
   t,
   change,
-  reviewed = true,
+  reviewed = 'Reviewed by codex (gpt-6.1-terra), complete; checks passed',
   prepare,
   checks,
 }: {
   t: TestContext
   change({ f }: { f: ReturnType<typeof createScratchRepo> }): void
-  reviewed?: boolean
+  reviewed?: string
   prepare?({ f }: { f: ReturnType<typeof createScratchRepo> }): void
   checks?: {
     id: number
@@ -74,6 +75,7 @@ const carryAfter = ({
         {
           context: 'deslop',
           state: 'success',
+          description: reviewed,
         },
       ] : [],
     },
@@ -123,6 +125,38 @@ test(
       1,
     )
     assert.ok(posted[0].some(arg => arg.endsWith(`/statuses/${current}`)))
+    assert.ok(posted[0].includes(`description=Carried from ${first.slice(
+      0,
+      SHORT_COMMIT,
+    )}: same changes, reviewed by codex (gpt-6.1-terra), complete; checks passed`))
+  },
+)
+
+test(
+  'a status that names no complete review carries nothing',
+  t => {
+    const {
+      f,
+      result,
+    } = carryAfter({
+      t,
+      reviewed: 'Reviewed and checks passed',
+      change: ({ f }) => mergeMain({
+        f,
+        options: {
+          file: 'other.txt',
+          content: 'from main',
+        },
+      }),
+    })
+    assert.match(
+      result.stdout,
+      /carry: none/,
+    )
+    assert.equal(
+      successes({ f }).length,
+      0,
+    )
   },
 )
 
@@ -223,7 +257,7 @@ test(
       result,
     } = carryAfter({
       t,
-      reviewed: false,
+      reviewed: '',
       change: ({ f }) => mergeMain({
         f,
         options: {

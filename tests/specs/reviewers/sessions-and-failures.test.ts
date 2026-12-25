@@ -1,7 +1,7 @@
 import type { TestContext } from 'node:test'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
@@ -41,7 +41,7 @@ test(
       f.home,
       'ids',
     )
-    const script = `const fs=require('node:fs');process.stdin.resume();process.stdin.on('end',()=>{fs.appendFileSync(${JSON.stringify(log)},process.argv[1]+'\\n');fs.appendFileSync('work.txt','!');console.log(JSON.stringify({sessionId:process.argv[1]+'-next'}))})`
+    const script = `const fs=require('node:fs');process.stdin.resume();process.stdin.on('end',()=>{fs.appendFileSync(${JSON.stringify(log)},process.argv[1]+'\\n');fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE,'Review complete: yes, opened: work.txt\\n');fs.appendFileSync('work.txt','!');console.log(JSON.stringify({sessionId:process.argv[1]+'-next'}))})`
     f.config.checkFixAttempts = 2
     f.config.reviewers.fixture = {
       command: node({
@@ -84,7 +84,7 @@ test(
       'prompts',
     )
     f.config.reviewers.fixture = {
-      command: node({ script: `const fs=require('node:fs');let input='';process.stdin.on('data',c=>input+=c);process.stdin.on('end',()=>{fs.appendFileSync(${JSON.stringify(log)},input);fs.appendFileSync('work.txt','!')})` }),
+      command: node({ script: `const fs=require('node:fs');let input='';process.stdin.on('data',c=>input+=c);process.stdin.on('end',()=>{fs.appendFileSync(${JSON.stringify(log)},input);fs.appendFileSync(process.env.DESLOP_FINDINGS_FILE,'Review complete: yes, opened: work.txt\\n');fs.appendFileSync('work.txt','!')})` }),
       resume: [
         'unused',
         '{sessionId}',
@@ -152,7 +152,7 @@ test(
       f.home,
       'reviewed',
     ))
-    f.config.reviewers.first = { command: node({ script: `const fs=require('node:fs'),findings=process.env.DESLOP_FINDINGS_FILE;process.stdin.resume();process.stdin.on('end',()=>{if(!fs.existsSync(${reviewed})){fs.writeFileSync(${reviewed},'');fs.appendFileSync(findings,'earlier\\n');fs.appendFileSync('check.cjs','\\n');return}fs.appendFileSync(findings,'discarded\\n');console.log('rate limited');process.exit(1)})` }) }
+    f.config.reviewers.first = { command: node({ script: `const fs=require('node:fs'),findings=process.env.DESLOP_FINDINGS_FILE;process.stdin.resume();process.stdin.on('end',()=>{if(!fs.existsSync(${reviewed})){fs.writeFileSync(${reviewed},'');fs.appendFileSync(findings,'earlier\\nReview complete: yes, opened: work.txt\\n');fs.appendFileSync('check.cjs','\\n');return}fs.appendFileSync(findings,'discarded\\n');console.log('rate limited');process.exit(1)})` }) }
     f.configure()
     f.commit()
     writeMachineSettings({
@@ -180,6 +180,17 @@ test(
       f.runs().at(-1).findings,
       'earlier\n',
     )
+
+    for (const other of [
+      'claude',
+      'codex',
+    ]) {
+      rmSync(join(
+        f.bin,
+        other,
+      ))
+    }
+
     const only = f.call({
       args: [
         'run',
