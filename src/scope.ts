@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve, relative, sep } from 'node:path'
 import { git, DeslopError } from './process.ts'
@@ -22,6 +22,8 @@ const TOOL_FOLDERS = {
   '/private/var/select': 'read',
 }
 const APP_FOLDER = /(?:^|\/)(?:node_modules|\.pnpm-store|\.venv|venv|vendor|target|dist|build|out|coverage|\.next|\.turbo|\.vite|\.expo|\.react-router|\.cache)\/$/
+// KEEP: Claude's sandbox lets every command write into the temporary folder that all its sessions share.
+const OTHER_SESSIONS = process.platform === 'darwin' ? [`${realpathSync('/tmp')}/claude-${process.getuid()}/-*`] : []
 const NESTED_SECRETS = [
   '.env',
   '.env.*',
@@ -122,6 +124,20 @@ function projectPath({
   })
 }
 
+export const inside = ({
+  folder,
+  path,
+}: {
+  folder: string
+  path: string
+}) => `${path}/`.replace(
+  '//',
+  '/',
+).startsWith(`${folder}/`.replace(
+  '//',
+  '/',
+))
+
 export async function reviewScope({
   cwd,
   base,
@@ -219,6 +235,12 @@ export async function reviewScope({
     ...split({ value: ignored }),
     ...split({ value: untracked }),
   ])]
+  const opened = ({ path }: { path: string }) => APP_FOLDER.test(path)
+    || config.tryPaths?.some(folder => inside({
+      folder,
+      path,
+    }))
+  const closedToTry = excluded.filter(path => !opened({ path }))
   const protectedInstructions = split({ value: tracked }).filter(
     path =>
       instructionPath({
@@ -263,6 +285,7 @@ export async function reviewScope({
     instructionFiles,
     protectedInstructions,
     excluded,
+    closedToTry,
     normalDirectories: sourceDirectories,
     configured,
   }
@@ -363,7 +386,7 @@ export function codexFilesystem({
 
   const hidden = tryDir ? [
     '.deslop',
-    ...closedToTry({ scope }),
+    ...hiddenFromTry({ scope }),
   ] : scope.excluded
 
   for (const path of hidden) {
@@ -385,8 +408,8 @@ export function codexFilesystem({
 const toolFolders = () => Object.fromEntries(Object.entries(TOOL_FOLDERS)
   .filter(([path]) => existsSync(path)))
 
-const closedToTry = ({ scope }: { scope: Scope }) => [
-  ...scope.excluded.filter(path => !APP_FOLDER.test(path)),
+const hiddenFromTry = ({ scope }: { scope: Scope }) => [
+  ...scope.closedToTry,
   ...NESTED_SECRETS,
 ]
 
@@ -416,10 +439,9 @@ export function claudeSandbox({
     filesystem: {
       denyRead: [
         homedir(),
-        '/tmp',
-        '/private/tmp',
+        realpathSync('/tmp'),
         inside({ path: '.deslop' }),
-        ...closedToTry({ scope }).map(path => inside({ path })),
+        ...hiddenFromTry({ scope }).map(path => inside({ path })),
       ],
       allowRead: [
         cwd,
@@ -430,6 +452,7 @@ export function claudeSandbox({
       denyWrite: [
         common,
         inside({ path: '.git' }),
+        ...OTHER_SESSIONS,
       ],
     },
     network: { allowLocalBinding: true },
@@ -487,10 +510,11 @@ export function claudeEdits({
     `Read(${literalPath({ path: findingsFile })})`,
     ...(tryDir ? [`Read(${literalPath({ path: tryDir })}/**)`] : []),
   )
+  const hidden = tryDir ? scope.closedToTry : scope.excluded
   const denied = new Set([
     '.git',
     common,
-    ...scope.excluded,
+    ...hidden,
     ...scope.protectedInstructions,
     ...[
       'AGENTS.md',
@@ -499,7 +523,6 @@ export function claudeEdits({
       path => !scope.instructionFiles.includes(path),
     ),
   ])
-  const hidden = tryDir ? scope.excluded.filter(path => !APP_FOLDER.test(path)) : scope.excluded
   const deny = [
     ...(tryDir ? NESTED_SECRETS.map(path => `Read(${absolute({ path })})`) : []),
     ...(tryDir ? [
