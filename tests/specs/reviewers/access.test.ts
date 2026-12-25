@@ -154,6 +154,10 @@ function reviewedBy({
     'TOKEN=fixture',
   )
   writeFileSync(
+    join(root, 'build', 'api', '.env.test'),
+    'TOKEN=fixture',
+  )
+  writeFileSync(
     join(
       root,
       'build',
@@ -515,7 +519,7 @@ test(
         : [])
     const probe = `const fs = require('node:fs');
 const readable = path => { try { fs.readFileSync(path); return true } catch { return false } };
-console.log(JSON.stringify([readable('build/private.pem'), readable('build/api/.env'), readable('backups/account.json'), readable('build/bundle.js')]));`
+console.log(JSON.stringify([readable('build/private.pem'), readable('build/api/.env'), readable('build/api/.env.test'), readable('backups/account.json'), readable('build/bundle.js')]));`
     const { stdout } = await promisify(execFile)(realCodex as string, [
       'sandbox',
       ...profile,
@@ -535,6 +539,7 @@ console.log(JSON.stringify([readable('build/private.pem'), readable('build/api/.
     assert.deepEqual(
       JSON.parse(stdout),
       [
+        false,
         false,
         false,
         false,

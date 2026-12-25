@@ -135,6 +135,31 @@ test(
   },
 )
 
+test(
+  'a cancelled check can be replaced after another job on the commit finishes',
+  t => {
+    const f = pushedRepo({
+      t,
+      state: {
+        checks: [
+          success({ id: 1, name: 'Scope' }),
+          { id: 2, name: 'Tests', status: 'completed', conclusion: 'cancelled' },
+          { id: 3, name: 'Other job', status: 'queued' },
+        ],
+        checksLater: [{
+          minute: FIRST_JOB_MINUTES,
+          checks: [
+            success({ id: 1, name: 'Scope' }),
+            success({ id: 4, name: 'Tests' }),
+            success({ id: 3, name: 'Other job' }),
+          ],
+        }],
+      },
+    })
+    passed({ result: run({ f }) })
+  },
+)
+
 for (const {
   name,
   checks,

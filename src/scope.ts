@@ -24,11 +24,7 @@ const TOOL_FOLDERS = {
 const APP_FOLDER = /(?:^|\/)(?:node_modules|\.pnpm-store|\.venv|venv|vendor|target|dist|build|out|coverage|\.next|\.turbo|\.vite|\.expo|\.react-router|\.cache)\/$/
 const NESTED_SECRETS = [
   '.env',
-  '.env.local',
-  '.env.*.local',
-  '.env.development',
-  '.env.staging',
-  '.env.production',
+  '.env.*',
   '.dev.vars',
   '*.pem',
   '*.key',
