@@ -8,6 +8,28 @@ export const TRY_MODES: TryMode[] = [
   'ui',
 ]
 
+export const WITHOUT_TRY = 'Set "Try: none" in the pull request text (or `"try": "none"` for the kind in deslop.config.json) and start again; deslop reads it only at the start.'
+const SANDBOX_STOPPED = /^sandbox:/i
+const MAX_LISTED_PATHS = 10
+
+export const onlySandbox = ({ unfixed }: { unfixed: string }) => SANDBOX_STOPPED.test(unfixed)
+
+export const explainSandbox = ({
+  unfixed,
+  closed,
+}: {
+  unfixed: string
+  closed: string[]
+}) => [
+  `Not tried: deslop's sandbox stopped it, not your change. ${WITHOUT_TRY}`,
+  unfixed,
+  closed.length ? `Ignored paths the try cannot open: ${closed.slice(
+    0,
+    MAX_LISTED_PATHS,
+  ).join(', ')}. If the app needs one to start, list it under "tryPaths" in deslop.config.json.` : '',
+].filter(Boolean)
+  .join('\n')
+
 function trySection({
   lines,
   start,
@@ -139,7 +161,7 @@ export function tryPrompt({
   const browser = browserUrl
     ? `Drive the changed screens in the browser already running outside your sandbox. Connect to ${browserUrl} (DESLOP_BROWSER_URL) over the Chrome DevTools Protocol, for example with Playwright's chromium.connectOverCDP. Close the pages you open. Deslop stops the browser after the turn.`
     : 'Drive the changed screens in a headless browser of your choice.'
-  const screen = `Then start the app yourself, using the notes and guidance below. ${browser} Never click, open or navigate to a link whose scheme is not http or https (mailto:, tel:, sms:, and so on): the operating system hands it to a desktop app such as Mail. Check such links by reading their href. Stop every process you started before you finish.`
+  const screen = `Then start the app yourself, using the notes and guidance below. ${browser} Never click, open or navigate to a link whose scheme is not http or https (mailto:, tel:, sms:, and so on): the operating system hands it to a desktop app such as Mail. Check such links by reading their href. Your commands cannot list processes, so ps and pkill fail: keep the id of each server you start ($!) and stop it with kill before you finish.`
 
   return [
     `The checks pass. Now try the change yourself to find bugs the checks missed. Try mode: ${mode}.`,
@@ -148,7 +170,7 @@ export function tryPrompt({
     FIX_OR_ASK,
     `Fix bugs by editing existing repository files only. Keep every scratch file (scripts, inputs, screenshots, logs, browser profiles) in ${scratch}, outside the repository; deslop deletes that folder after this turn and ends the run red if the turn leaves new files in the repository.`,
     `Add what you tried and what you found to the end of ${findingsFile}, keeping what it already holds.`,
-    `If something still fails and you could not fix it, describe it in ${unfixedFile}. Leave that file absent when everything you tried works.`,
+    `If something still fails and you could not fix it, describe it in ${unfixedFile}. If the sandbox of your commands, not the change, kept you from trying it at all, begin that file with "Sandbox: " and what it refused. Leave that file absent when what you tried works; parts you could not reach belong in the findings.`,
     notes ? `How to run this repository (tryNotes from deslop.config.json):\n${notes}` : '',
     guidance
       ? `How to try this, from the intent:\n${guidance}`

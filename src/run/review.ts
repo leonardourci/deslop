@@ -16,6 +16,7 @@ import type { tryOverride } from '../try.ts'
 import type { Config, Places, RunData, RunOptions, Session, Settings } from '../types.ts'
 import type { QuestionContext } from './agent.ts'
 import { reviewEdits } from './agent.ts'
+import { lookAtTryStep } from './try-look.ts'
 import { applyAnswers, rollBackAnswers, updateMarkerQuestions } from './answers.ts'
 import { redReview, branchFolder, claimRecord, branchTarget, intentRecord, reusableReview } from './records.ts'
 import { suggestsPrBody, applyPrBody, printSummary, invalidate } from './publication.ts'
@@ -339,6 +340,28 @@ async function executeReview({
   })
   let session: Session | undefined
   let answeredWithoutEdits = false
+
+  if (!options.answer && !reused?.tried) {
+    await lookAtTryStep({
+      turn: {
+        places,
+        options,
+        config: context.config,
+        settings,
+        choices,
+        data,
+        dir,
+        base: info.base,
+        paths: cleanPaths,
+        file,
+        save,
+        step,
+        questions,
+      },
+      override,
+      selection,
+    })
+  }
 
   if (delta) {
     data.review = {
