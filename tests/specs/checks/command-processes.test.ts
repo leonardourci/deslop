@@ -7,18 +7,22 @@ import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { writeCheckWrapper } from '../../helpers/write-check-wrapper.ts'
 import { running } from '../../helpers/is-process-running.ts'
 
-const COMMAND_LIMIT_MINUTES = 15
+const DEFAULT_LIMIT_MINUTES = 15
+const CONFIGURED_LIMIT_MINUTES = 40
 const SECONDS_PER_MINUTE = 60
 const MILLISECONDS_PER_SECOND = 1000
 
 function checkScript({
   t,
   script,
+  limits,
 }: {
   t: TestContext
   script: string
+  limits?: Record<string, number>
 }) {
   const f = createScratchRepo({ t: t })
+  f.config.commandTimeoutMinutes = limits
   f.config.checkFixAttempts = 0
   f.configure()
   writeFileSync(
@@ -33,15 +37,33 @@ function checkScript({
   return f
 }
 
-for (const wrapped of [
-  false,
-  true,
-]) {
+for (const {
+  name,
+  wrapped,
+  minutes = DEFAULT_LIMIT_MINUTES,
+  limits,
+} of [
+    {
+      name: 'direct command',
+      wrapped: false,
+    },
+    {
+      name: 'wrapped command',
+      wrapped: true,
+    },
+    {
+      name: 'command with its own limit',
+      wrapped: true,
+      minutes: CONFIGURED_LIMIT_MINUTES,
+      limits: { tests: CONFIGURED_LIMIT_MINUTES },
+    },
+  ]) {
   test(
-    `a ${wrapped ? 'wrapped' : 'direct'} command that hangs is ended with its children and fails as a timeout`,
+    `a ${name} that hangs is ended after ${minutes} minutes with its children and fails as a timeout`,
     t => {
       const f = checkScript({
         t: t,
+        limits,
         script: `require('node:child_process').spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(process.argv[1],String(process.pid));setInterval(()=>{},1000)",process.env.HOME+'/child'],{stdio:'inherit'});
 process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`,
       })
@@ -57,7 +79,7 @@ process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`,
         })
       }
 
-      const commandLimitMs = COMMAND_LIMIT_MINUTES * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND
+      const commandLimitMs = minutes * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND
       const preload = join(
         f.home,
         'command-deadline.cjs',
@@ -111,7 +133,7 @@ global.setTimeout = (callback, ms, ...args) => {
           f.runs()[0].checks[0].log,
           'utf8',
         ),
-        /timed out/,
+        new RegExp(`tests timed out after ${minutes} minutes of running\\. Raise commandTimeoutMinutes\\["tests"\\]`),
       )
       const pid = Number(readFileSync(
         join(

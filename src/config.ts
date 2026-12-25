@@ -80,6 +80,31 @@ export function agentTimeoutDelay({
   )
 }
 
+function validateCommandTimeouts({ config }: { config: Config }) {
+  const { commandTimeoutMinutes = {} } = config
+
+  if (!object({ value: commandTimeoutMinutes })) {
+    fail({ message: 'commandTimeoutMinutes must map command names to minutes' })
+  }
+
+  Object.entries(commandTimeoutMinutes).forEach(([
+    name,
+    minutes,
+  ]) => {
+    if (!Object.hasOwn(
+      config.commands,
+      name,
+    )) {
+      fail({ message: `commandTimeoutMinutes names an unknown command: ${name}` })
+    }
+
+    agentTimeoutDelay({
+      minutes,
+      setting: `commandTimeoutMinutes["${name}"]`,
+    })
+  })
+}
+
 export function validateModels({ models = {} }: { models?: Record<string, ModelChoice> }) {
   if (!object({ value: models })) {
     fail({ message: 'reviewerModels must be an object' })
@@ -116,6 +141,7 @@ export function validateConfig({
     'kinds',
     'instructions',
     'checkFixAttempts',
+    'commandTimeoutMinutes',
     'reviewerModels',
     'agentTimeoutMinutes',
     'reviewers',
@@ -282,6 +308,8 @@ export function validateConfig({
   if (config.agentTimeoutMinutes !== undefined) {
     agentTimeoutDelay({ minutes: config.agentTimeoutMinutes })
   }
+
+  validateCommandTimeouts({ config })
 
   validateModels({ models: config.reviewerModels })
 

@@ -5,11 +5,12 @@ import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
+import { agentTimeoutDelay } from './config.ts'
 import { lintInvocation } from './lint.ts'
 import { github, repository, waitForChecks } from './github.ts'
 import type { Check, Config, Selection } from './types.ts'
 
-const CHECK_TIMEOUT_MS = 900000
+const DEFAULT_COMMAND_TIMEOUT_MINUTES = 15
 const MAX_FAILURES = 20
 const FAILURE_CONTEXT_BEFORE = 2
 const MAX_FAILURE_MESSAGE = 500
@@ -69,11 +70,13 @@ async function commandCheck({
   name,
   command,
   file,
+  timeoutMinutes = DEFAULT_COMMAND_TIMEOUT_MINUTES,
 }: {
   cwd: string
   name: string
   command: string
   file: string
+  timeoutMinutes?: number
   args?: string[]
   input?: string
 }) {
@@ -131,7 +134,7 @@ async function commandCheck({
         ...process.env,
         DESLOP_CHECK_START: timeoutStart,
       } : process.env,
-      timeoutMs: CHECK_TIMEOUT_MS,
+      timeoutMs: agentTimeoutDelay({ minutes: timeoutMinutes }),
       timeoutStart,
       log,
     })
@@ -139,7 +142,9 @@ async function commandCheck({
     rethrowInterruption({ error })
 
     ok = false
-    log.write(`\n${error.message}`)
+    log.write(`\n${error.code === 'COMMAND_TIMEOUT'
+      ? `Error: ${name} timed out after ${timeoutMinutes} minutes of running. Raise commandTimeoutMinutes["${name}"] in deslop.config.json.`
+      : error.message}`)
   } finally {
     log.end()
     await finished(log)
@@ -257,6 +262,7 @@ async function runLocalChecks({
       cwd,
       name,
       command,
+      timeoutMinutes: config.commandTimeoutMinutes?.[name],
       file: join(
         dir,
         `checks-${attempt}-${index}.log`,
