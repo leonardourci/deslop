@@ -1,13 +1,14 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { git, DeslopError } from '../process.ts'
+import { execute, git, DeslopError } from '../process.ts'
 import { startTryBrowser } from '../browser.ts'
 import { PR_TRY_PROMPT } from '../pr-body.ts'
 import { intentSection } from '../review.ts'
 import { dirtyPaths } from '../git.ts'
 import type { tryOverride } from '../try.ts'
-import { tryPlan, tryPrompt } from '../try.ts'
+import { explainSandbox, onlySandbox, tryPlan, tryPrompt } from '../try.ts'
+import { reviewScope } from '../scope.ts'
 import type { Selection, Session } from '../types.ts'
 import type { AgentTurn } from './agent.ts'
 import { agentEdits, assertNoProofEdits } from './agent.ts'
@@ -59,6 +60,7 @@ export async function tryChange({
   const finishTry = async () => {
     try {
       await browser?.stop()
+      await stopLeftovers({ tryDir })
     } finally {
       rmSync(
         tryDir,
@@ -109,6 +111,19 @@ export async function tryChange({
     })
   } finally {
     await finishTry()
+  }
+
+  if (onlySandbox({ unfixed })) {
+    const { closedToTry } = await reviewScope({
+      cwd,
+      base: turn.base,
+      paths: turn.paths,
+      config: turn.config,
+    })
+    unfixed = explainSandbox({
+      unfixed,
+      closed: closedToTry.filter(path => !path.startsWith('.')),
+    })
   }
 
   if (unfixed) {
@@ -174,6 +189,41 @@ export async function tryChange({
     session,
     changed,
     failed: Boolean(unfixed),
+  }
+}
+
+// KEEP: Commands in the sandbox cannot list processes, so a server they lost track of outlives the turn.
+async function stopLeftovers({ tryDir }: { tryDir: string }) {
+  const listed = await execute({
+    cwd: tryDir,
+    command: '/bin/ps',
+    args: [
+      'axeww',
+      '-o',
+      'pid=,command=',
+    ],
+  })
+
+  listed.split('\n').filter(line => line.includes(`DESLOP_TRY_DIR=${tryDir}`))
+    .forEach(line => stopProcess({
+      pid: Number.parseInt(
+        line,
+        10,
+      ),
+    }))
+}
+
+function stopProcess({ pid }: { pid: number }) {
+  try {
+    process.kill(pid)
+  } catch (error) {
+    assertGone({ error })
+  }
+}
+
+function assertGone({ error }: { error: NodeJS.ErrnoException }) {
+  if (error.code !== 'ESRCH') {
+    throw error
   }
 }
 

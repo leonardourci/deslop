@@ -72,6 +72,14 @@ test('an invalid repo config is refused before any agent call', t => {
         /tryNotes must be a nonempty string/,
       ],
       [
+        { tryPaths: 'public' },
+        /tryPaths must list paths inside the repository/,
+      ],
+      [
+        { tryPaths: ['../other'] },
+        /tryPaths must list paths inside the repository/,
+      ],
+      [
         { testLayout: { specs: [] } },
         /testLayout takes nonempty/,
       ],

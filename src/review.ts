@@ -1,10 +1,11 @@
 import { accessSync, constants, existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { gitState } from './git.ts'
 import { restoreSnapshot, snapshot } from './run/git.ts'
 import { execute, DeslopError } from './process.ts'
-import { claudeEdits, claudeSandbox, codexFilesystem } from './scope.ts'
+import { claudeEdits, claudeSandbox, codexFilesystem, inside } from './scope.ts'
 import { editorContract } from './editor-contract.ts'
 import { agentTimeoutDelay } from './config.ts'
 import { agentUsage } from './cost.ts'
@@ -122,11 +123,40 @@ function environment({ env }: { env: NodeJS.ProcessEnv }) {
   return clean
 }
 
+function commandVariables({
+  cwd,
+  tryDir,
+  path,
+}: {
+  cwd: string
+  tryDir: string
+  path: string
+}) {
+  return {
+    HOME: tryDir,
+    TMPDIR: tryDir,
+    // KEEP: A program looked up by name fails with EPERM when an earlier PATH folder is closed.
+    PATH: path.split(delimiter).filter(folder => inside({
+      folder: cwd,
+      path: folder,
+    }) || !inside({
+      folder: homedir(),
+      path: folder,
+    }))
+      .join(delimiter),
+    // KEEP: Without a network pnpm can neither install nor fetch the version a project pins.
+    pnpm_config_verify_deps_before_run: 'false',
+    pnpm_config_pm_on_fail: 'ignore',
+  }
+}
+
 function restrictTryCommands({
+  cwd,
   env,
   tryDir,
   browserUrl,
 }: {
+  cwd: string
   env: NodeJS.ProcessEnv
   tryDir: string
   browserUrl?: string
@@ -144,6 +174,26 @@ function restrictTryCommands({
     delete env[key]
   }
 
+  // KEEP: Claude points TMPDIR of its sandboxed commands at a shared folder; this script runs after that.
+  const commandsFile = join(
+    tryDir,
+    'commands.sh',
+  )
+  writeFileSync(
+    commandsFile,
+    Object.entries(commandVariables({
+      cwd,
+      tryDir,
+      path: env.PATH ?? '',
+    })).map(([
+      name,
+      value,
+    ]) => `export ${name}='${value.replaceAll(
+      '\'',
+      '\'\\\'\'',
+    )}'\n`)
+      .join(''),
+  )
   const index = Number(env.GIT_CONFIG_COUNT) || 0
   Object.assign(
     env,
@@ -152,6 +202,9 @@ function restrictTryCommands({
       TMPDIR: tryDir,
       TMPPREFIX: `${tryDir}/zsh`,
       CLAUDE_CODE_TMPDIR: tryDir,
+      CLAUDE_ENV_FILE: commandsFile,
+      // KEEP: The turn would otherwise wait for a slow command that Claude moved to the background.
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
       GH_CONFIG_DIR: tryDir,
       GIT_CONFIG_COUNT: String(index + 1),
       [`GIT_CONFIG_KEY_${index}`]: 'protocol.allow',
@@ -301,6 +354,7 @@ export async function review({
     instructionFiles: [],
     protectedInstructions: [],
     excluded: [],
+    closedToTry: [],
     normalDirectories: [],
     configured: [],
   },
@@ -379,6 +433,7 @@ export async function review({
 
       if (tryDir) {
         restrictTryCommands({
+          cwd,
           env: clean,
           tryDir,
           browserUrl,
@@ -429,7 +484,10 @@ export async function review({
         '-c',
         `permissions.deslop.filesystem={${filesystem}}`,
         '-c',
-        `shell_environment_policy={inherit="core",set={${shellVariables({ env: clean })}}}`,
+        `shell_environment_policy={inherit="core",set={${shellVariables({
+          cwd,
+          env: clean,
+        })}}}`,
         ...CODEX_SETTINGS.flatMap(setting => [
           '-c',
           setting,
@@ -720,11 +778,22 @@ export async function review({
   )
 }
 
-function shellVariables({ env }: { env: NodeJS.ProcessEnv }) {
+function shellVariables({
+  cwd,
+  env,
+}: {
+  cwd: string
+  env: NodeJS.ProcessEnv
+}) {
   const passed = Object.entries(env).filter(([name]) => env.DESLOP_TRY_DIR && /^(?:DESLOP_(?:TRY_DIR|BROWSER_URL|FINDINGS_FILE)|GIT_CONFIG_\w+|TMPDIR|TMPPREFIX|GH_CONFIG_DIR)$/.test(name))
 
   return Object.entries({
     ...Object.fromEntries(passed),
+    ...(env.DESLOP_TRY_DIR ? commandVariables({
+      cwd,
+      tryDir: env.DESLOP_TRY_DIR,
+      path: env.PATH ?? '',
+    }) : {}),
     GIT_CONFIG_GLOBAL: '/dev/null',
   })
     .map(([

@@ -6,6 +6,14 @@ let prompt = '';
 process.stdin.on('data', value => prompt += value);
 process.stdin.on('end', () => {
   const state = JSON.parse(fs.readFileSync(path));
+  const look = prompt.match(/^: > .*look\\.cjs.*$/m);
+  if (look) {
+    state.looks = [...(state.looks || []), process.argv.slice(2)];
+    fs.writeFileSync(path, JSON.stringify(state));
+    if (!state.ignoresLook) cp.execFileSync('/bin/sh', ['-c', look[0]]);
+    const answer = process.argv.includes('--json') ? { type: 'thread.started', thread_id: 'session-look' } : { result: '', session_id: 'session-look' };
+    return console.log(JSON.stringify(answer));
+  }
   state.calls.push({
     prompt,
     args: process.argv.slice(2),
@@ -16,7 +24,7 @@ process.stdin.on('end', () => {
     findings: fs.readFileSync(process.env.DESLOP_FINDINGS_FILE, 'utf8'),
     tryDir: process.env.DESLOP_TRY_DIR,
     browserUrl: process.env.DESLOP_BROWSER_URL,
-    tryEnv: [process.env.TMPDIR, process.env.GH_CONFIG_DIR, process.env.GIT_CONFIG_KEY_0 + '=' + process.env.GIT_CONFIG_VALUE_0],
+    tryEnv: [process.env.TMPDIR, process.env.GH_CONFIG_DIR, process.env.GIT_CONFIG_KEY_0 + '=' + process.env.GIT_CONFIG_VALUE_0, process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS],
   });
   const action = state.actions.shift() || {};
   if (action.block) {
@@ -25,6 +33,11 @@ process.stdin.on('end', () => {
   }
   if (action.browse) {
     state.calls[state.calls.length - 1].browsed = cp.execFileSync(process.execPath, ['-e', "require('http').get(process.env.DESLOP_BROWSER_URL + process.argv[1], r => { let b = ''; r.on('data', c => b += c); r.on('end', () => process.stdout.write(b)); })", action.browse]).toString();
+  }
+  if (action.leavesRunning) {
+    const left = cp.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+    left.unref();
+    state.leftRunning = left.pid;
   }
   if (action.edit) fs.writeFileSync('work.txt', action.edit);
   if (action.files) {

@@ -36,6 +36,7 @@ function reviewedBy({
   const f = createScratchRepo({ t: t })
   f.env.SERVICE_TOKEN = 'fixture'
   f.config.kinds[0].try = tried
+  f.config.tryPaths = ['public']
   f.git({
     args: [
       'switch',
@@ -66,7 +67,7 @@ function reviewedBy({
       f.root,
       '.gitignore',
     ),
-    '.env\nbackups/\nbuild/\n',
+    '.env\nbackups/\nbuild/\npublic/images/\n',
   )
   f.commit()
   f.git({
@@ -120,6 +121,23 @@ function reviewedBy({
     root,
     'backups',
   ))
+  mkdirSync(
+    join(
+      root,
+      'public',
+      'images',
+    ),
+    { recursive: true },
+  )
+  writeFileSync(
+    join(
+      root,
+      'public',
+      'images',
+      'generated.svg',
+    ),
+    '',
+  )
   writeFileSync(
     join(
       root,
@@ -524,7 +542,8 @@ test(
         : [])
     const probe = `const fs = require('node:fs');
 const readable = path => { try { fs.readFileSync(path); return true } catch { return false } };
-console.log(JSON.stringify([readable('build/private.pem'), readable('build/api/.env'), readable('build/api/.env.test'), readable('backups/account.json'), readable('build/bundle.js')]));`
+const writable = path => { try { fs.writeFileSync(path, ''); return true } catch { return false } };
+console.log(JSON.stringify([readable('build/private.pem'), readable('build/api/.env'), readable('build/api/.env.test'), readable('backups/account.json'), readable('build/bundle.js'), writable('build/cache'), writable('backups/new.json'), readable('public/images/generated.svg')]));`
     const { stdout } = await promisify(execFile)(realCodex as string, [
       'sandbox',
       ...profile,
@@ -547,6 +566,9 @@ console.log(JSON.stringify([readable('build/private.pem'), readable('build/api/.
         false,
         false,
         false,
+        false,
+        true,
+        true,
         false,
         true,
       ],
@@ -603,6 +625,13 @@ test(
       variables,
       /inherit="core".*DESLOP_TRY_DIR=/,
     )
+    const scratch = variables.match(/DESLOP_TRY_DIR="([^"]+)"/)[1]
+    assert.ok(variables.includes(`HOME="${scratch}"`))
+    assert.ok(variables.includes(`TMPDIR="${scratch}"`))
+    assert.doesNotMatch(
+      variables.match(/PATH="([^"]*)"/)[1],
+      new RegExp(`(^|:)${home}/`),
+    )
     assert.doesNotMatch(
       variables,
       /SERVICE_TOKEN/,
@@ -655,6 +684,21 @@ test(
     )))
     assert.ok(permissions.deny.includes(`Read(/${secret})`))
     assert.ok(!permissions.allow.includes('Read'))
+    assert.ok(
+      !permissions.deny.some(rule => rule.startsWith(`Edit(/${join(
+        root,
+        'build',
+      )}`)),
+      'a write ban on build output would stop every test runner',
+    )
+    assert.ok(permissions.deny.includes(`Edit(/${join(
+      root,
+      'backups',
+    )}/**)`))
+    assert.ok(
+      !sandbox.filesystem.denyRead.some(path => path.includes('public')),
+      'the project named its generated files in tryPaths',
+    )
     assert.ok(sandbox.credentials.envVars.some(({
       name,
       mode,

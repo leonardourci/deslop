@@ -96,6 +96,10 @@ export function printSummary({
     console.log(`check: ${check.name} ${checkOutcome({ check })}`)
   }
 
+  if (data.tryUnchecked) {
+    console.log('try: not checked beforehand, because the reviewer did not run the early look')
+  }
+
   if (data.try) {
     console.log(
       `try: ${data.try.mode} (${data.try.source}), ${data.try.seconds}s${data.try.unfixed ? `\nunfixed:\n${data.try.unfixed}` : ''}`,
