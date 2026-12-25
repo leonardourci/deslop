@@ -163,6 +163,17 @@ global.setTimeout = (callback, ms, ...args) => {
   )
 }
 
+test('a command named like an object prototype property uses the default limit', t => {
+  const f = createScratchRepo({ t: t })
+  f.config.commands = { toString: 'node check.cjs' }
+  f.config.kinds[0].commands = ['toString']
+  f.config.commandTimeoutMinutes = {}
+  f.configure()
+  f.commit()
+  const result = f.call({ args: ['run', '--reviewer', 'fixture'] })
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+})
+
 test(
   'a multibyte character split across output chunks is reported intact',
   t => {

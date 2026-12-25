@@ -71,12 +71,14 @@ async function commandCheck({
   command,
   file,
   timeoutMinutes = DEFAULT_COMMAND_TIMEOUT_MINUTES,
+  configurable = true,
 }: {
   cwd: string
   name: string
   command: string
   file: string
   timeoutMinutes?: number
+  configurable?: boolean
   args?: string[]
   input?: string
 }) {
@@ -143,7 +145,7 @@ async function commandCheck({
 
     ok = false
     log.write(`\n${error.code === 'COMMAND_TIMEOUT'
-      ? `Error: ${name} timed out after ${timeoutMinutes} minutes of running. Raise commandTimeoutMinutes["${name}"] in deslop.config.json.`
+      ? `Error: ${name} timed out after ${timeoutMinutes} minutes of running. ${configurable ? `Raise commandTimeoutMinutes[${JSON.stringify(name)}] in your deslop config.` : 'Configure a lint command in your deslop config to set its limit.'}`
       : error.message}`)
   } finally {
     log.end()
@@ -262,7 +264,9 @@ async function runLocalChecks({
       cwd,
       name,
       command,
-      timeoutMinutes: config.commandTimeoutMinutes?.[name],
+      timeoutMinutes: Object.hasOwn(config.commandTimeoutMinutes || {}, name)
+        ? config.commandTimeoutMinutes?.[name]
+        : undefined,
       file: join(
         dir,
         `checks-${attempt}-${index}.log`,
@@ -288,6 +292,7 @@ async function runLocalChecks({
       await commandCheck({
         cwd,
         name: 'deslop lint',
+        configurable: false,
         ...invocation,
         file: join(
           dir,

@@ -100,7 +100,7 @@ function validateCommandTimeouts({ config }: { config: Config }) {
 
     agentTimeoutDelay({
       minutes,
-      setting: `commandTimeoutMinutes["${name}"]`,
+      setting: `commandTimeoutMinutes[${JSON.stringify(name)}]`,
     })
   })
 }
