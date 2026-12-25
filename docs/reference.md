@@ -63,7 +63,7 @@ Once the checks pass, deslop can also have the agent try the change to find bugs
 - `code`: the agent exercises the changed logic directly. It calls the function, runs the CLI or hits the API with real cases.
 - `ui`: the same, plus it starts the app and drives the changed screens in a headless browser of its choosing, then stops what it started.
 
-The agent starts the app with the repository's commands. Use `tryNotes` to tell it how, for example `"tryNotes": "pnpm web:dev serves port 5173"`.
+The agent starts the app with the repository's commands. Use `tryNotes` to tell it how, for example `"tryNotes": "pnpm web:dev serves port 5173"`. If the app needs generated files that Git ignores, name them, for example `"tryPaths": ["apps/web/public/blog-images"]`; other ignored files stay closed to the try, except installed dependencies and build output.
 
 On macOS, the Codex sandbox blocks the Mach port registration that Chromium, Firefox and WebKit need at startup. Set `tryBrowser` to launch a headless browser outside the sandbox for every `ui` turn, regardless of reviewer.
 
@@ -78,6 +78,8 @@ Keep the command in the foreground and serve the Chrome DevTools Protocol on `12
 Keep the browser headless. A headed Chrome hands `mailto:`, `tel:` and other non-web links to the operating system, so a click on one opens Mail or another desktop app on your machine. Headless Chrome does not. The `ui` try prompt also tells the agent never to click, open or navigate to a link whose scheme is not `http` or `https`, and to read its `href` instead.
 
 With several kinds selected, the highest mode applies. The first `Try: none`, `Try: code` or `Try: ui` line outside HTML comments overrides that default, wherever it appears in the PR body. Use "How to try it" for steps and inputs. An invalid `Try:` value in that section stops the run with a usage error.
+
+Before the review, deslop has the reviewer run one small program in the try step's sandbox. When the sandbox or the computer would stop the try, the run ends right there with `TRY_BLOCKED` instead of after the checks; set `Try: none` in the PR text and start again.
 
 The try turn runs once and resumes the same session after the checks first pass. Commands are allowed, but git and gh are denied and git cannot reach any remote. Scratch files stay in a temporary folder outside the repository, which custom providers get in `DESLOP_TRY_DIR`. The agent fixes bugs by editing existing files; edits are committed as `deslop: fix try findings` and the checks rerun, using the same `checkFixAttempts` budget. A try turn that leaves new files in the repository ends red. What the agent tried and found goes into the review file's findings, and the record's `try` field notes the mode and how many seconds the turn took. A failure it cannot fix ends the run red with a failed `try` check, as a check that still fails after fixes would. Otherwise the checks alone decide the verdict.
 
