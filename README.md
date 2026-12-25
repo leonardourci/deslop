@@ -10,7 +10,7 @@ Give it committed work on a branch. A fresh agent reviews and fixes the diff, de
 
 ## Install and run
 
-Requires macOS or Linux, Node 22.18+, npm, Git, and a signed-in Codex, Claude or configured custom agent. GitHub checks and statuses also need the signed-in `gh` CLI.
+Requires macOS or Linux, Node 22.18+, npm, Git, and a signed-in Codex, Claude or configured custom agent. On Linux use Claude: Codex cannot review there yet ([why](docs/spec.md#reviewer-access)). GitHub checks and statuses also need the signed-in `gh` CLI.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/leonardourci/deslop/main/docs/install.sh | sh

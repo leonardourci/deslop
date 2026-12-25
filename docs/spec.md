@@ -86,7 +86,7 @@ Outside try turns Codex has its shell inside a permission profile that allows on
 - It has no network. Its commands get only the core environment variables, and git reads no global configuration.
 - In every turn, apps (connectors), plugins, web search, image generation, sub-agents and the user's skills are off. Apps reach the network outside the sandbox, and the rest only makes each call longer.
 
-Tools installed inside the home folder are therefore not available to its shell. Where the system does not let Codex build its sandbox (some Linux setups restrict unprivileged user namespaces), no command runs at all, so that review ends incomplete and the second reviewer takes over.
+Tools installed inside the home folder are therefore not available to its shell. Codex reviews need macOS for now. On Linux, Codex 0.175.0 cannot start its sandbox when a rule allows writing to a single file, and deslop's rules do, as they did in 0.6.1. No command of Codex runs there, so its review ends incomplete and the second reviewer takes over. The same happens where a Linux system forbids sandboxes without root.
 
 Outside try turns Claude has Read, Glob, Grep, Edit and Write, and no shell, connectors or web access. It opens the repository without its ignored and untracked paths, and the findings file; every other path is refused. It edits the same files and folders as Codex.
 
