@@ -1,8 +1,8 @@
 import { accessSync, constants, existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { delimiter, join, resolve } from 'node:path'
-import { dirtyPaths, gitState } from './git.ts'
-import { discardEdits } from './run/git.ts'
+import { gitState } from './git.ts'
+import { restoreSnapshot, snapshot } from './run/git.ts'
 import { execute, DeslopError } from './process.ts'
 import { claudeEdits, claudeSandbox, codexFilesystem } from './scope.ts'
 import { editorContract } from './editor-contract.ts'
@@ -361,7 +361,7 @@ export async function review({
     const handover = session
       ? `Fresh fallback call: prior edits were committed as ${session.commits?.join(', ') || 'none'}. Context: ${JSON.stringify(session.context || {})}\n`
       : ''
-    let before
+    let before: Awaited<ReturnType<typeof providerState>> | null
 
     try {
       before = await providerState({ cwd })
@@ -626,12 +626,15 @@ export async function review({
         throw error
       }
 
-      if (!before || before !== (await gitState({ cwd }))) {
+      if (!before || before.git !== (await gitState({ cwd }))) {
         throw error
       }
 
       if (provider !== providers.at(-1)) {
-        await discardEdits({ cwd })
+        await restoreSnapshot({
+          cwd,
+          tree: before.tree,
+        })
       }
 
       if (tryDir) {
@@ -759,11 +762,10 @@ function reportedSession({ output }: { output: string }) {
 }
 
 async function providerState({ cwd }: { cwd: string }) {
-  if ((await dirtyPaths({ cwd })).length) {
-    return null
+  return {
+    git: await gitState({ cwd }),
+    tree: await snapshot({ cwd }),
   }
-
-  return await gitState({ cwd })
 }
 
 function executableProvider({

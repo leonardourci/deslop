@@ -180,14 +180,8 @@ export async function agentEdits({
       reviewers: [provider],
       log: `${log}-continued`,
     })
-    if (continued.failure && ![
-      'COMMAND',
-      'ENOENT',
-      'REVIEW_UNAVAILABLE',
-    ].includes(continued.failure.code)) {
-      throw continued.failure
-    }
 
+    assertReplaceable({ failure: continued.failure })
     outcome = continued.result ? continued : outcome
   }
 
@@ -310,6 +304,16 @@ async function reviewWithOther({
       reviewerEffort: undefined,
     },
   })
+}
+
+function assertReplaceable({ failure }: { failure?: Error & { code?: string } }) {
+  if (failure && ![
+    'COMMAND',
+    'ENOENT',
+    'REVIEW_UNAVAILABLE',
+  ].includes(failure.code)) {
+    throw failure
+  }
 }
 
 function recordCall({

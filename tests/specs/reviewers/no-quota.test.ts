@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
-import { passed } from '../../helpers/run-deslop.ts'
+import { answer } from '../../helpers/answer-question.ts'
+import { asked, passed } from '../../helpers/run-deslop.ts'
 
 const USAGE_LIMIT = 'You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 21st, 2026 7:05 PM.'
 const RECORDED_CODEX_ANSWER = [
@@ -172,5 +173,79 @@ test(
       },
     })
     passed({ result: run({ f }) })
+  },
+)
+
+test(
+  'a reviewer without quota is replaced while answers are applied, and patches applied before it stay',
+  t => {
+    const f = codexWithoutQuota({
+      t,
+      worksFor: 1,
+    })
+    const read = ({ name }: { name: string }) => readFileSync(
+      join(
+        f.root,
+        name,
+      ),
+      'utf8',
+    )
+    f.save({
+      value: {
+        ...f.load(),
+        actions: [
+          {
+            files: { 'new.js': 'from a patch\n' },
+            findings: 'Question [later] base.txt:1: Update the base value?\n',
+          },
+          { files: { 'base.txt': 'updated' } },
+        ],
+      },
+    })
+    asked({ result: run({ f }) })
+    const book = readFileSync(
+      f.questions(),
+      'utf8',
+    )
+    const patched = Number(book.match(/## Q(\d+) [^\n]*\nFile: new\.js/)[1])
+    const asking = Number(book.match(/## Q(\d+) [^\n]*\nFile: base\.txt/)[1])
+    answer({
+      f,
+      number: patched,
+      text: 'apply',
+    })
+    answer({
+      f,
+      number: asking,
+      text: 'yes, update it',
+    })
+    const result = f.call({
+      args: [
+        'answer',
+        '--reviewer',
+        'codex',
+      ],
+    })
+    passed({ result })
+    assert.ok(result.stdout.includes(`answer: codex did not complete: ${USAGE_LIMIT}`))
+    assert.deepEqual(
+      [
+        read({ name: 'new.js' }),
+        read({ name: 'base.txt' }),
+        read({ name: 'work.txt' }),
+      ],
+      [
+        'from a patch\n',
+        'updated',
+        'good',
+      ],
+    )
+    assert.equal(
+      existsSync(join(
+        f.root,
+        'left-over.txt',
+      )),
+      false,
+    )
   },
 )
