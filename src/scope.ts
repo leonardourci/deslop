@@ -21,7 +21,7 @@ const TOOL_FOLDERS = {
   '/private/var/db/xcode_select_link': 'read',
   '/private/var/select': 'read',
 }
-const SECRET_PATH = /(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|[^/]+\.(?:pem|key|p12|pfx|jks|keystore)|\.?(?:secrets?|credentials?|certs?|keys)\/?)$/i
+const APP_FOLDER = /(?:^|\/)(?:node_modules|\.pnpm-store|\.venv|venv|vendor|target|dist|build|out|coverage|\.next|\.turbo|\.vite|\.expo|\.react-router|\.cache)\/$/
 const NESTED_SECRETS = [
   '.env',
   '.env.local',
@@ -367,7 +367,7 @@ export function codexFilesystem({
 
   const hidden = tryDir ? [
     '.deslop',
-    ...secretFiles({ scope }),
+    ...closedToTry({ scope }),
   ] : scope.excluded
 
   for (const path of hidden) {
@@ -389,8 +389,8 @@ export function codexFilesystem({
 const toolFolders = () => Object.fromEntries(Object.entries(TOOL_FOLDERS)
   .filter(([path]) => existsSync(path)))
 
-const secretFiles = ({ scope }: { scope: Scope }) => [
-  ...scope.excluded.filter(path => SECRET_PATH.test(path)),
+const closedToTry = ({ scope }: { scope: Scope }) => [
+  ...scope.excluded.filter(path => !APP_FOLDER.test(path)),
   ...NESTED_SECRETS,
 ]
 
@@ -423,7 +423,7 @@ export function claudeSandbox({
         '/tmp',
         '/private/tmp',
         inside({ path: '.deslop' }),
-        ...secretFiles({ scope }).map(path => inside({ path })),
+        ...closedToTry({ scope }).map(path => inside({ path })),
       ],
       allowRead: [
         cwd,
@@ -503,7 +503,7 @@ export function claudeEdits({
       path => !scope.instructionFiles.includes(path),
     ),
   ])
-  const hidden = tryDir ? scope.excluded.filter(path => SECRET_PATH.test(path)) : scope.excluded
+  const hidden = tryDir ? scope.excluded.filter(path => !APP_FOLDER.test(path)) : scope.excluded
   const deny = [
     ...(tryDir ? NESTED_SECRETS.map(path => `Read(${absolute({ path })})`) : []),
     ...(tryDir ? [
