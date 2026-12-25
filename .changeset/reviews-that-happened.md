@@ -4,7 +4,7 @@
 
 Codex reviews now open the files around a change. Until now Codex saw only the diff, because its shell was off and it has no other way to read files. Both reviewers are asked to open the places that use what changed.
 
-Reviews and the try step are closed to everything outside the repository. No reviewer has connectors such as Slack or GitHub, and none can read ignored files such as `.env`, or the rest of your home folder. In the try step, commands no longer see variables named like a token, secret or key; an app that needs one starts with stand-in values from `tryNotes`.
+Reviews have no connectors such as Slack or GitHub and cannot read ignored files such as `.env`. The try step blocks secret files and variables named like a token, secret or key; an app that needs one starts with stand-in values from `tryNotes`. Codex can use the network in the try step, and a browser started through `tryBrowser` runs outside the sandbox and can open local files.
 
 A review counts only when the reviewer says in its findings that it is complete, and which files it opened or why the diff was enough. A reviewer that stops early goes on once in the same session. Otherwise deslop asks the second reviewer once and then stops with `REVIEW_INCOMPLETE`. The summary, `deslop status` and the GitHub status name the reviewer. Reviews from older versions do not say this, so each open branch is reviewed again on its next run, and `deslop status` shows older proof as stale.
 

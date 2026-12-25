@@ -68,7 +68,9 @@ function workingHunks({
   const files = new Map<string, Hunk[]>()
   let current: Hunk[] | undefined
 
-  diff.split('\n').forEach(line => {
+  const lines = diff.endsWith('\n') ? diff.slice(0, -1).split('\n') : diff.split('\n')
+
+  lines.forEach(line => {
     if (line.startsWith('diff --git ')) {
       const path = samePathDiffHeader({ line })
       current = path ? [] : undefined
@@ -176,6 +178,7 @@ export async function enforceEditScope({
       '--dst-prefix=b/',
       'HEAD',
     ],
+    keepEnd: true,
   })
   const revert: Revert[] = []
   const outsideLines: string[] = []

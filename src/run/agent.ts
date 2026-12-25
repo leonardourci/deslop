@@ -180,6 +180,14 @@ export async function agentEdits({
       reviewers: [provider],
       log: `${log}-continued`,
     })
+    if (continued.failure && ![
+      'COMMAND',
+      'ENOENT',
+      'REVIEW_UNAVAILABLE',
+    ].includes(continued.failure.code)) {
+      throw continued.failure
+    }
+
     outcome = continued.result ? continued : outcome
   }
 

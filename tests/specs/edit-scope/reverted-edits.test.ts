@@ -230,7 +230,7 @@ test(
     const read = () => readFileSync(
       file,
       'utf8',
-    ).trimEnd()
+    ).replace(/\n$/, '')
       .split('\n')
     write({ content: lines })
     f.commit()
@@ -265,6 +265,7 @@ test(
       'tidied(late)',
     )
       .with(OLD_NEIGHBOUR, 'tidied(adjacent)')
+      .with(kept.length - 1, 'tidied(final)   ')
     f.save({
       value: {
         ...f.load(),
