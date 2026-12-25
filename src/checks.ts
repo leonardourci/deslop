@@ -11,6 +11,7 @@ import { github, repository, waitForChecks } from './github.ts'
 import type { Check, Config, Selection } from './types.ts'
 
 const DEFAULT_COMMAND_TIMEOUT_MINUTES = 15
+const MILLISECONDS_PER_SECOND = 1000
 const MAX_FAILURES = 20
 const FAILURE_CONTEXT_BEFORE = 2
 const MAX_FAILURE_MESSAGE = 500
@@ -101,6 +102,7 @@ async function commandCheck({
     wrapper = defaultWrapper
   }
 
+  const timeoutMs = agentTimeoutDelay({ minutes: timeoutMinutes })
   const timeoutStart = wrapper ? `\nDESLOP_CHECK_STARTED_${randomUUID()}\n` : undefined
   const invocation = {
     command: args ? command : shell,
@@ -135,8 +137,9 @@ async function commandCheck({
       env: wrapper ? {
         ...process.env,
         DESLOP_CHECK_START: timeoutStart,
+        DESLOP_CHECK_LIMIT_SECONDS: String(Math.ceil(timeoutMs / MILLISECONDS_PER_SECOND)),
       } : process.env,
-      timeoutMs: agentTimeoutDelay({ minutes: timeoutMinutes }),
+      timeoutMs,
       timeoutStart,
       log,
     })

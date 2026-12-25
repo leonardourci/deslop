@@ -14,6 +14,7 @@ if (!admissionMarker) {
 
 process.stdout.write(admissionMarker)
 delete process.env.DESLOP_CHECK_START
+delete process.env.DESLOP_CHECK_LIMIT_SECONDS
 const child = spawn(
   command,
   args,

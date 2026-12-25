@@ -8,6 +8,7 @@ import { lintCheck, lintFixture } from '../../helpers/enable-fallback-lint.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 
 const SHELL_ARGUMENT_COUNT = 3
+const QUEUED_LONGER_THAN_LIMIT_MS = 3_600_000
 
 for (const custom of [
   false,
@@ -174,21 +175,16 @@ test('time spent queued does not consume the local command timeout', t => {
 const childProcess = require('node:child_process')
 const fs = require('node:fs')
 const originalSpawn = childProcess.spawn
-const originalTimeout = setTimeout
-let waiting = false
-let deadline
+const now = performance.now.bind(performance)
+let queuedMs = 0
+performance.now = () => now() + queuedMs
 childProcess.spawn = function(command, args, options) {
   const child = originalSpawn(command, args, options)
-  waiting = command === process.env.DESLOP_CHECK_WRAPPER
-  if (waiting) child.stdout.once('data', () => {
-    deadline?.()
-    fs.writeFileSync(process.env.HOME + '/admitted', '')
+  if (command === process.env.DESLOP_CHECK_WRAPPER) child.stdout.once('data', () => {
+    queuedMs = ${QUEUED_LONGER_THAN_LIMIT_MS}
+    setTimeout(() => fs.writeFileSync(process.env.HOME + '/admitted', ''), 1500)
   })
   return child
-}
-global.setTimeout = function(callback, ms, ...args) {
-  if (waiting && ms === 900000) deadline = callback
-  return originalTimeout(callback, ms, ...args)
 }
 require('node:module').syncBuiltinESMExports()
 `)
@@ -230,6 +226,44 @@ process.stdout.write(process.argv.slice(2).join(' ') + '\\nqueued\\n' + ${JSON.s
   assert.doesNotMatch(
     log,
     /DESLOP_CHECK_STARTED_/,
+  )
+})
+
+test('a wrapper that runs the check on another computer can hold it to the limit there', t => {
+  const f = createScratchRepo({ t })
+  f.config.commandTimeoutMinutes = { tests: 0.05 }
+  f.configure()
+  f.commit()
+  f.env.DESLOP_CHECK_WRAPPER = join(
+    f.home,
+    'other-computer.cjs',
+  )
+  writeFileSync(
+    f.env.DESLOP_CHECK_WRAPPER,
+    `#!/usr/bin/env node
+console.log('allowed ' + process.env.DESLOP_CHECK_LIMIT_SECONDS + ' seconds there')
+setTimeout(() => {
+  process.stdout.write(process.env.DESLOP_CHECK_START)
+  process.exitCode = process.env.DESLOP_CHECK_LIMIT_SECONDS === '3' ? 0 : 1
+}, 4500)
+`,
+    { mode: 0o755 },
+  )
+  passed({
+    result: f.call({
+      args: [
+        'run',
+        '--reviewer',
+        'fixture',
+      ],
+    }),
+  })
+  assert.match(
+    readFileSync(
+      f.runs()[0].checks[0].log,
+      'utf8',
+    ),
+    /^allowed 3 seconds there$/m,
   )
 })
 
