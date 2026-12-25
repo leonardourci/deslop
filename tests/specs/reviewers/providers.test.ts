@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
+import { ASLEEP_MS, LIMIT_SHORTER_THAN_SLEEP_MINUTES, nameDeslopProcess } from '../../helpers/put-computer-to-sleep.ts'
 import { passed, failed } from '../../helpers/run-deslop.ts'
 import { writeMachineSettings } from '../../helpers/write-machine-settings.ts'
 
@@ -255,6 +256,31 @@ console.log(JSON.stringify({ sessionId: 'fix' }));`,
     assert.ok(fixTimeout.stdout.includes(record.error.message))
   },
 )
+test(
+  'a reviewer keeps its whole limit when the computer sleeps for longer than that',
+  t => {
+    const f = createScratchRepo({ t: t })
+    f.save({
+      value: {
+        ...f.load(),
+        actions: [{ computerSleeps: ASLEEP_MS }],
+      },
+    })
+    nameDeslopProcess({ f })
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+          '--agent-timeout',
+          String(LIMIT_SHORTER_THAN_SLEEP_MINUTES),
+        ],
+      }),
+    })
+  },
+)
+
 test(
   'unavailable providers fall back with their own models rather than the primary override',
   t => {

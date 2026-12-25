@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { writeCheckWrapper } from '../../helpers/write-check-wrapper.ts'
 import { running } from '../../helpers/is-process-running.ts'
+import { LIMIT_SHORTER_THAN_SLEEP_MINUTES, nameDeslopProcess, sleepScript } from '../../helpers/put-computer-to-sleep.ts'
+import { passed } from '../../helpers/run-deslop.ts'
 
 const DEFAULT_LIMIT_MINUTES = 15
 const CONFIGURED_LIMIT_MINUTES = 40
@@ -87,31 +89,12 @@ process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`,
       writeFileSync(
         preload,
         `const fs = require('node:fs')
-const original = setTimeout
-const clear = clearTimeout
-const watchers = new Map()
-let expired = false
-global.clearTimeout = timer => {
-  watchers.get(timer)?.close()
-  watchers.delete(timer)
-  clear(timer)
-}
-global.setTimeout = (callback, ms, ...args) => {
-  const timer = original(callback, ms, ...args)
-  if (ms !== ${commandLimitMs} || expired) return timer
-  const child = process.env.HOME + '/child'
-  const watcher = fs.watch(process.env.HOME, expire)
-  watcher.unref()
-  watchers.set(timer, watcher)
-  expire()
-  return timer
-
-  function expire() {
-    if (expired || !watchers.has(timer) || !fs.existsSync(child) || !fs.readFileSync(child, 'utf8')) return
-    expired = true
-    clearTimeout(timer)
-    setImmediate(callback, ...args)
-  }
+const now = performance.now.bind(performance)
+const child = process.env.HOME + '/child'
+let passed = 0
+performance.now = () => {
+  if (!passed && fs.existsSync(child) && fs.readFileSync(child, 'utf8')) passed = ${commandLimitMs}
+  return now() + passed
 }
 `,
       )
@@ -162,6 +145,27 @@ global.setTimeout = (callback, ms, ...args) => {
     },
   )
 }
+
+test(
+  'a command keeps its whole limit when the computer sleeps for longer than that',
+  t => {
+    const f = checkScript({
+      t: t,
+      limits: { tests: LIMIT_SHORTER_THAN_SLEEP_MINUTES },
+      script: sleepScript,
+    })
+    nameDeslopProcess({ f })
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+  },
+)
 
 test('a command named like an object prototype property uses the default limit', t => {
   const f = createScratchRepo({ t: t })
