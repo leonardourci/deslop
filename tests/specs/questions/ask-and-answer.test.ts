@@ -619,6 +619,7 @@ test(
         findings: 'Question [later] check.cjs:1: Print the failing value too?\n',
       },
       { exit: 3 },
+      { exit: 3 },
     ]
     f.save({ value: s })
     asked({
