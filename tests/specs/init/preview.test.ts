@@ -417,3 +417,41 @@ require('node:module').syncBuiltinESMExports();`)
     0,
   )
 })
+
+test('normal setup does not overwrite a configuration created at its final write', t => {
+  const f = createScratchRepo({ t })
+  unconfigured({ f })
+  const target = join(
+    f.root,
+    'deslop.config.json',
+  )
+  const preload = join(
+    f.home,
+    'competing-write.cjs',
+  )
+  const competing = '{"createdBy":"a concurrent writer"}\n'
+  writeFileSync(preload, `const fs=require('node:fs'),write=fs.writeFileSync;let created=false;
+fs.writeFileSync=function(file,...args){if(!created&&String(file)===${JSON.stringify(target)}){created=true;write(${JSON.stringify(target)},${JSON.stringify(competing)},{flag:'wx'})}return write.call(this,file,...args)};
+require('node:module').syncBuiltinESMExports();`)
+  f.env.NODE_OPTIONS += ` --require=${preload}`
+  const result = f.call({
+    args: [
+      'init',
+      '--command',
+      'tests=npm test',
+      '--no-pr-template',
+    ],
+  })
+  assert.equal(
+    result.status,
+    1,
+    result.stdout + result.stderr,
+  )
+  assert.equal(
+    readFileSync(
+      target,
+      'utf8',
+    ),
+    competing,
+  )
+})
