@@ -73,6 +73,7 @@ const allowed = {
   clean: runOptions,
   answer: runOptions.filter(option => option !== 'detach'),
   init: [
+    'json',
     'config',
     'command',
     'check',

@@ -1,14 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { CONFIG_FILE, readJson, validateConfig } from '../config.ts'
+import { CONFIG_FILE } from '../config.ts'
 import { DeslopError } from '../process.ts'
 
 import { initAnswers } from '../prompt.ts'
 import { DEFAULT_SKILLS, canonicalSkill } from '../instructions.ts'
-import { DEFAULT_CHECK_FIX_ATTEMPTS } from '../run/checks.ts'
 import type { Places } from '../types.ts'
 import type { CliOptions } from './options.ts'
-import { prTemplates, mergePrSections } from './templates.ts'
+import type { PlannedFile } from '../init/plan.ts'
 
 const JSON_INDENT = 2
 
@@ -19,6 +18,21 @@ export async function init({
   places: Places
   options: CliOptions
 }) {
+  const { planInitialization } = await import('../init/plan.ts')
+
+  if (options.json) {
+    console.log(JSON.stringify(
+      planInitialization({
+        places,
+        options,
+      }),
+      null,
+      JSON_INDENT,
+    ))
+
+    return
+  }
+
   const repoConfig = join(
     places.root,
     CONFIG_FILE,
@@ -49,83 +63,58 @@ export async function init({
     )
   }
 
-  const commands = Object.fromEntries(
-    (options.command || []).map(value => {
-      const split = value.indexOf('=')
-
-      if (split <= 0 || !value.slice(split + 1).trim()) {
-        throw new DeslopError(
-          'USAGE',
-          `Use --command name="shell command", not ${JSON.stringify(value)}`,
-        )
-      }
-
-      return [
-        value.slice(
-          0,
-          split,
-        ),
-        value.slice(split + 1),
-      ]
-    }),
-  )
-  const config = options.config
-    ? readJson({ path: options.config })
-    : {
-      commands,
-      kinds: [
-        {
-          name: 'docs',
-          match: ['**/*.md'],
-          commands: [],
-          checks: [],
-          instructions: ['kill-ai-slop'],
-        },
-        {
-          name: 'code',
-          match: ['**'],
-          commands: Object.keys(commands),
-          checks: options.check ?? [],
-        },
-      ],
-      checkFixAttempts: DEFAULT_CHECK_FIX_ATTEMPTS,
-    }
-  validateConfig({
-    config,
-    root: places.root,
+  const plan = planInitialization({
+    places,
+    options,
   })
-  const target = options.machine ? machineConfig : repoConfig
-  const templates = options.noPrTemplate || options.machine
-    ? []
-    : prTemplates({ root: places.root })
+
+  if (!plan.valid) {
+    throw new DeslopError(
+      'CONFIG',
+      plan.errors.map(error => error.message).join('\n'),
+    )
+  }
+
+  plan.conflicts.forEach(conflict => requireMissingFile({
+    file: conflict.path,
+    code: 'CONFIG',
+    message: `Config already exists: ${conflict.path}`,
+  }))
+  plan.files.forEach((
+    file,
+    index,
+  ) => writePlannedFile({
+    file,
+    exclusive: index === 0,
+  }))
+  console.log(`next: ${plan.next}`)
+
+  if (!plan.config.kinds.some(kind => kind.checks.length)) {
+    console.log('checks: none, so proof stays a local git note with no GitHub status and no CI wait')
+  }
+}
+
+function writePlannedFile({
+  file,
+  exclusive,
+}: {
+  file: PlannedFile
+  exclusive: boolean
+}) {
+  if (file.action === 'unchanged' && !exclusive) {
+    return
+  }
+
   mkdirSync(
-    dirname(target),
+    dirname(file.path),
     { recursive: true },
   )
   writeFileSync(
-    target,
-    `${JSON.stringify(
-      config,
-      null,
-      JSON_INDENT,
-    )}\n`,
-    { flag: 'wx' },
+    file.path,
+    file.text,
+    exclusive || file.action === 'create' ? { flag: 'wx' } : undefined,
   )
-  console.log(`wrote: ${target}`)
-
-  for (const template of templates) {
-    writePrTemplate({ template })
-  }
-
-  console.log(
-    options.machine
-      ? 'next: this config stays on this machine; commit your work, then run deslop'
-      : 'next: review commands and kinds, commit the config, then run deslop',
-  )
-
-  if (!config.kinds.some(kind => kind.checks.length)) {
-    console.log('checks: none, so proof stays a local git note with no GitHub status and no CI wait')
-  }
+  console.log(`wrote: ${file.path}`)
 }
 
 export function copySkill({
@@ -214,26 +203,4 @@ function requireInitTerminal() {
       'Missing --command; pass --command tests="npm test" (repeat it for each command; --check "CI name" is optional)',
     )
   }
-}
-
-function writePrTemplate({ template }: { template: string }) {
-  const before = existsSync(template) ? readFileSync(
-    template,
-    'utf8',
-  ) : ''
-  const after = mergePrSections({ text: before })
-
-  if (after === before) {
-    return
-  }
-
-  mkdirSync(
-    dirname(template),
-    { recursive: true },
-  )
-  writeFileSync(
-    template,
-    after,
-  )
-  console.log(`wrote: ${template}`)
 }
