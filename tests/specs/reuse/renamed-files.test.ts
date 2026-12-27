@@ -147,14 +147,52 @@ test(
   },
 )
 
-test('quoted file names can be renamed without another review', t => {
-  const f = reviewNote({
-    t,
-    nameless: ['notes/**'],
-    oldName: 'café-😀".md',
-    newName: 'cafe.md',
-    unquotedPaths: true,
+test('quoted file names and folders whose names hold " b/" keep the review when renamed', t => {
+  const f = createScratchRepo({ t })
+  f.config.reuseIgnoresNames = ['notes/**']
+  f.configure()
+  f.git({
+    args: [
+      'config',
+      'core.quotePath',
+      'false',
+    ],
   })
+  writeNote({
+    f,
+    name: 'café-😀".md',
+    text: 'Quoted name\n',
+  })
+  writeNote({
+    f,
+    name: 'old b/first.md',
+    text: 'Folder name\n',
+  })
+  f.commit()
+  passed({
+    result: f.call({
+      args: [
+        'run',
+        '--reviewer',
+        'fixture',
+      ],
+    }),
+  })
+  f.git({
+    args: [
+      'mv',
+      'notes/café-😀".md',
+      'notes/cafe.md',
+    ],
+  })
+  f.git({
+    args: [
+      'mv',
+      'notes/old b/first.md',
+      'notes/old b/second.md',
+    ],
+  })
+  f.commit()
   const result = f.call({
     args: [
       'run',
@@ -167,26 +205,9 @@ test('quoted file names can be renamed without another review', t => {
     result.stdout,
     /review: reused from /,
   )
-})
-
-test('a renamed file in a folder whose name holds " b/" keeps the review', t => {
-  const f = reviewNote({
-    t,
-    nameless: ['notes/**'],
-    oldName: 'old b/first.md',
-    newName: 'old b/second.md',
-  })
-  const result = f.call({
-    args: [
-      'run',
-      '--reviewer',
-      'fixture',
-    ],
-  })
-  passed({ result })
-  assert.match(
-    result.stdout,
-    /review: reused from /,
+  assert.equal(
+    f.load().calls.length,
+    1,
   )
 })
 
