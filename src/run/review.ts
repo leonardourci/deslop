@@ -75,7 +75,13 @@ export async function reviewRun({
   override: ReturnType<typeof tryOverride>
   step: ({ name }: { name: string }) => void
   releaseWarning: () => string | undefined
-  claimed: ({ record }: { record: string }) => void
+  claimed: ({
+    record,
+    head,
+  }: {
+    record: string
+    head: string
+  }) => void
 }) {
   const cwd = places.root
   const context = {
@@ -93,7 +99,10 @@ export async function reviewRun({
     places,
     branch: info.branch,
   })
-  claimed({ record: file })
+  claimed({
+    record: file,
+    head: initialHead,
+  })
   const data: RunData = {
     id,
     date: new Date().toISOString(),
