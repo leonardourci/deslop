@@ -17,7 +17,6 @@ const KIND_FIELD_INDEX = 2
 const ajv = new Ajv({
   allErrors: true,
   jsonPointers: true,
-  strictNumbers: true,
 })
 const validators: Partial<Record<ConfigScope, ValidateFunction>> = {}
 

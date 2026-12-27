@@ -270,7 +270,6 @@ The oldest supported starting version is **0.3.0**. Older versions are refused b
 
 The registry is `src/upgrade/migrations.ts` and currently has no migrations. For a release that needs one, add a small version-named script alongside it and register `{ version, run }`. `run({ root })` edits the consuming repository and returns a list of changes to print, or an empty list when already applied. Each migration must be idempotent so retrying after partial success is safe. The target release owns the complete history back to the oldest supported version; changing that support floor requires updating its refusal message and this documentation.
 
-
 ## Inspect and check configuration
 
 Run `deslop config` inside a Git checkout to see the active file, inherited values and their sources. It works before setup, on the default branch and with uncommitted changes. It does not run the reviewer, commands or GitHub requests.
