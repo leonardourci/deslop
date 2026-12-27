@@ -1,4 +1,4 @@
-import { backgroundRelease } from './upgrade/release.ts'
+import { backgroundRelease, installedVersion } from './upgrade/release.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -201,6 +201,8 @@ async function performCheckedRun({
   const now = new Date().toISOString()
   const live: LiveRun = {
     id,
+    version: installedVersion(),
+    branch: info.branch,
     pid: process.pid,
     status: 'running',
     step: 'starting',
@@ -244,8 +246,16 @@ async function performCheckedRun({
       intent,
       override,
       step: ({ name }) => write({ change: { step: name } }),
-      claimed: ({ record }) => {
-        write({ change: { record } })
+      claimed: ({
+        record,
+        head,
+      }) => {
+        write({
+          change: {
+            record,
+            head,
+          },
+        })
         options.onStart?.({
           id,
           file,
@@ -255,6 +265,7 @@ async function performCheckedRun({
     write({
       change: {
         status: data.verdict === 'passed' ? 'passed' : 'failed',
+        head: data.head,
         cost: data.cost,
         questions: data.questions,
         error: data.error,

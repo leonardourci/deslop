@@ -136,6 +136,9 @@ export type QuestionCounts = {
 }
 export type LiveRun = {
   id: string
+  version: string
+  branch: string
+  head?: string
   pid: number
   status: 'running' | 'passed' | 'failed' | 'stopped' | 'pending'
   step: string

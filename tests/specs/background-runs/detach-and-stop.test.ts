@@ -11,7 +11,7 @@ import { running } from '../../helpers/is-process-running.ts'
 const posix = { skip: process.platform === 'win32' }
 
 test(
-  'a detached run survives its caller dying and reports progress and its verdict in its run file',
+  'a detached run survives its caller dying and reports what it reviews, its progress and its verdict in its run file',
   posix,
   async t => {
     const f = createScratchRepo({ t: t })
@@ -20,7 +20,12 @@ test(
       'gate',
     )
     const s = f.load()
-    s.actions = [{ block: gate }]
+    s.actions = [
+      {
+        block: gate,
+        files: { 'tests/specs/work/new.test.cjs': "require('node:test').test('coverage',()=>require('node:assert/strict').equal(2,2));" },
+      },
+    ]
     f.save({ value: s })
     const caller = spawn(
       process.execPath,
@@ -95,6 +100,30 @@ test(
       run().step,
       'review',
     )
+    const commit = () => f.git({
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    }).trim()
+    const reviewed = commit()
+    assert.deepEqual(
+      [
+        run().version,
+        run().branch,
+        run().head,
+      ],
+      [
+        f.call({ args: ['--version'] }).stdout.trim(),
+        f.git({
+          args: [
+            'branch',
+            '--show-current',
+          ],
+        }).trim(),
+        reviewed,
+      ],
+    )
     const competing = f.call({
       args: [
         'run',
@@ -130,6 +159,14 @@ test(
     assert.equal(
       run().status,
       'passed',
+    )
+    assert.notEqual(
+      commit(),
+      reviewed,
+    )
+    assert.equal(
+      run().head,
+      commit(),
     )
     assert.equal(
       f.runs()[0].verdict,
