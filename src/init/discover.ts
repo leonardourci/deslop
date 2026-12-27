@@ -16,12 +16,43 @@ type Discovery = {
   warnings: string[]
   manager: string | null
 }
+const GO_MODULE = /^[\t ]*module[\t ]+(?!\/\/)\S+/m
 const SCRIPT_NAMES = /^(test|tests|lint|typecheck|type-check|check|format:check)$/
 const LOCKS = {
   npm: 'package-lock.json',
   pnpm: 'pnpm-lock.yaml',
   yarn: 'yarn.lock',
   bun: 'bun.lock',
+}
+
+function localText({
+  root,
+  name,
+  warnings,
+}: {
+  root: string
+  name: string
+  warnings: string[]
+}) {
+  const file = join(
+    root,
+    name,
+  )
+
+  if (!existsSync(file)) {
+    return undefined
+  }
+
+  try {
+    return readFileSync(
+      file,
+      'utf8',
+    )
+  } catch (error) {
+    warnings.push(`${name}: ${error.message}`)
+
+    return undefined
+  }
 }
 
 function localDocument({
@@ -35,21 +66,17 @@ function localDocument({
   toml?: boolean
   warnings: string[]
 }) {
-  const file = join(
+  const text = localText({
     root,
     name,
-  )
+    warnings,
+  })
 
-  if (!existsSync(file)) {
+  if (text === undefined) {
     return undefined
   }
 
   try {
-    const text = readFileSync(
-      file,
-      'utf8',
-    )
-
     return record({ value: toml ? parse(text) : JSON.parse(text) })
   } catch (error) {
     warnings.push(`${name}: ${error.message}`)
@@ -182,10 +209,13 @@ function languageCommands({
     })
   }
 
-  if (existsSync(join(
+  const go = localText({
     root,
-    'go.mod',
-  ))) {
+    name: 'go.mod',
+    warnings: found.warnings,
+  })
+
+  if (go !== undefined && GO_MODULE.test(go)) {
     addCommand({
       found,
       name: 'go-tests',
@@ -194,15 +224,14 @@ function languageCommands({
     })
   }
 
-  if (existsSync(join(
-    root,
-    'Makefile',
-  ))) {
-    makeCommands({
-      root,
-      found,
-    })
+  if (go !== undefined && !GO_MODULE.test(go)) {
+    found.warnings.push('go.mod: no module declaration was found.')
   }
+
+  makeCommands({
+    root,
+    found,
+  })
 }
 
 function makeCommands({
@@ -212,13 +241,16 @@ function makeCommands({
   root: string
   found: Discovery
 }) {
-  const text = readFileSync(
-    join(
-      root,
-      'Makefile',
-    ),
-    'utf8',
-  )
+  const text = localText({
+    root,
+    name: 'Makefile',
+    warnings: found.warnings,
+  })
+
+  if (text === undefined) {
+    return
+  }
+
   const targets = [...text.matchAll(/^([A-Za-z][\w-]*)\s*:(?!=)/gm)].map(match => match[1])
   targets.filter(name => /^(test|tests|lint|check|typecheck)$/.test(name)).forEach(name => addCommand({
     found,

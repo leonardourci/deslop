@@ -217,7 +217,7 @@ test('setup discovery reads language declarations and rejects ambiguous package 
       f.root,
       'go.mod',
     ),
-    'module sample\n\ngo 1.24\n',
+    '  module sample\n\ngo 1.24\n',
   )
   writeFileSync(
     join(
@@ -299,6 +299,33 @@ test('setup discovery reads language declarations and rejects ambiguous package 
   )
   assert.ok(shown.warnings.some(message => /Several package managers/.test(message)))
   assert.ok(shown.warnings.some(message => /Cargo.toml/.test(message)))
+
+  for (const text of [
+    'module\n\ngo 1.24\n',
+    'module // no path\n',
+  ]) {
+    writeFileSync(
+      join(
+        f.root,
+        'go.mod',
+      ),
+      text,
+    )
+    const invalidGo = f.call({
+      args: [
+        'init',
+        '--json',
+      ],
+    })
+    passed({ result: invalidGo })
+    const proposal = JSON.parse(invalidGo.stdout)
+    assert.equal(
+      proposal.config.commands['go-tests'],
+      undefined,
+    )
+    assert.ok(proposal.warnings.some(message => /go.mod/.test(message)))
+  }
+
   assert.equal(
     f.load().calls.length,
     0,
@@ -454,4 +481,31 @@ require('node:module').syncBuiltinESMExports();`)
     ),
     competing,
   )
+})
+
+test('unreadable build declarations are warnings instead of aborting setup preview', t => {
+  const f = createScratchRepo({ t })
+  unconfigured({ f })
+  mkdirSync(join(
+    f.root,
+    'Makefile',
+  ))
+  mkdirSync(join(
+    f.root,
+    'go.mod',
+  ))
+  const result = f.call({
+    args: [
+      'init',
+      '--json',
+    ],
+  })
+  passed({ result })
+  const plan = JSON.parse(result.stdout)
+  assert.deepEqual(
+    plan.config.commands,
+    {},
+  )
+  assert.ok(plan.warnings.some(message => /Makefile/.test(message)))
+  assert.ok(plan.warnings.some(message => /go.mod/.test(message)))
 })
