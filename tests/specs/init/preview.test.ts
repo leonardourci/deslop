@@ -94,7 +94,10 @@ test('setup preview discovers declared commands and checks without writing or ru
     ['Tests'],
   )
   assert.ok(plan.proposals.some(item => item.path === '/commands/test' && /package.json/.test(item.because)))
-  assert.ok(plan.proposals.some(item => /ci.yml/.test(item.because)))
+  assert.equal(
+    plan.proposals.find(item => item.path === '/kinds/1/checks/0').because,
+    'The job "Tests" in .github/workflows/ci.yml.',
+  )
   assert.equal(
     plan.dependency.name,
     'deslop',

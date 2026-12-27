@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { parse } from 'smol-toml'
 import { configurationChoices } from '../config/choices.ts'
 import { record, reviewCheck } from '../config/diagnostics.ts'
@@ -300,7 +300,11 @@ export function discoverSetup({ root }: { root: string }): Discovery {
   ) => found.proposals.push({
     path: `/kinds/1/checks/${index}`,
     value: name,
-    because: `The job ${JSON.stringify(name)} in ${(choices.checkSources[name] || []).join(', ')}.`,
+    because: `The job ${JSON.stringify(name)} in ${(choices.checkSources[name] || []).map(file => relative(
+      root,
+      file,
+    ).split(sep)
+      .join('/')).join(', ')}.`,
   }))
 
   return found
