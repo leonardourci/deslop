@@ -102,6 +102,13 @@ function installBarrier({
   f: ReturnType<typeof createScratchRepo>
   index: number
 }) {
+  const script = join(
+    f.home,
+    'note-barrier.cjs',
+  )
+  f.env.DESLOP_TEST_GIT = f.gitBin
+  f.env.DESLOP_TEST_NODE = process.execPath
+  f.env.DESLOP_TEST_BARRIER = script
   unlinkSync(join(
     f.bin,
     'git',
@@ -109,21 +116,26 @@ function installBarrier({
   writeFileSync(join(
     f.bin,
     'git',
-  ), `#!/usr/bin/env node
-const fs = require('node:fs');
+  ), `#!/bin/sh
+if [ "$1" = notes ]; then
+  case "$3" in
+    add|remove) exec "$DESLOP_TEST_NODE" "$DESLOP_TEST_BARRIER" "$@" ;;
+  esac
+fi
+exec "$DESLOP_TEST_GIT" "$@"
+`, { mode: 0o755 })
+  writeFileSync(script, `const fs = require('node:fs');
 const cp = require('node:child_process');
 const args = process.argv.slice(2);
-if (args[0] === 'notes' && ['add', 'remove'].some(v => args.includes(v))) {
-  const barrier = process.env.NOTE_BARRIER;
-  fs.writeFileSync(barrier + '/${index}', 'ready');
-  while (![0, 1].every(i => fs.existsSync(barrier + '/' + i)) && !fs.existsSync(barrier + '/cancel')) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-  }
-  if (fs.existsSync(barrier + '/cancel')) process.exit(1);
+const barrier = process.env.NOTE_BARRIER;
+fs.writeFileSync(barrier + '/${index}', 'ready');
+while (![0, 1].every(i => fs.existsSync(barrier + '/' + i)) && !fs.existsSync(barrier + '/cancel')) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
 }
-const result = cp.spawnSync(${JSON.stringify(f.gitBin)}, args, { stdio: 'inherit' });
+if (fs.existsSync(barrier + '/cancel')) process.exit(1);
+const result = cp.spawnSync(process.env.DESLOP_TEST_GIT, args, { stdio: 'inherit' });
 process.exit(result.status ?? 1);
-`, { mode: 0o755 })
+`)
 }
 
 function noPrivateRefs({ f }: { f: ReturnType<typeof createScratchRepo> }) {
