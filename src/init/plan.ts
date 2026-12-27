@@ -216,7 +216,10 @@ export function planInitialization({
     conflicts,
     valid: !errors.length,
     errors,
-    warnings: explicit ? found.warnings.filter(message => !message.startsWith('No check commands')) : found.warnings,
+    warnings: explicit || options.config || Object.keys(commands).length ? found.warnings : [
+      ...found.warnings,
+      'No check commands were found. Add commands explicitly before using this configuration.',
+    ],
     dependency: {
       name: 'deslop',
       version,

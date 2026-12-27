@@ -251,7 +251,7 @@ function makeCommands({
     return
   }
 
-  const targets = [...text.matchAll(/^([A-Za-z][\w-]*)\s*:(?!=)/gm)].map(match => match[1])
+  const targets = [...new Set([...text.matchAll(/^([A-Za-z][\w-]*)[\t ]*:(?!=)/gm)].map(match => match[1]))]
   targets.filter(name => /^(test|tests|lint|check|typecheck)$/.test(name)).forEach(name => addCommand({
     found,
     name: `make-${name}`,
@@ -302,10 +302,6 @@ export function discoverSetup({ root }: { root: string }): Discovery {
     value: name,
     because: `The job ${JSON.stringify(name)} in ${(choices.checkSources[name] || []).join(', ')}.`,
   }))
-
-  if (!Object.keys(found.commands).length) {
-    found.warnings.push('No check commands were found. Add commands explicitly before using this configuration.')
-  }
 
   return found
 }
