@@ -175,12 +175,16 @@ async function attemptSave({
       expect,
     })
   } catch (error) {
-    if (error.code !== 'RUN_IN_PROGRESS') {
-      throw error
-    }
-
-    return undefined
+    return ignoreBusy({ error })
   }
+}
+
+function ignoreBusy({ error }: { error: { code?: string } }) {
+  if (error.code !== 'RUN_IN_PROGRESS') {
+    throw error
+  }
+
+  return undefined
 }
 
 async function retrySave({
@@ -192,21 +196,22 @@ async function retrySave({
   text: string
   expect: string
 }) {
-  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    const result = await attemptSave({
+  let result = await attemptSave({
+    path,
+    text,
+    expect,
+  })
+
+  for (let attempt = 1; !result && attempt < ATTEMPTS; attempt += 1) {
+    await pause(RETRY_MS)
+    result = await attemptSave({
       path,
       text,
       expect,
     })
-
-    if (result) {
-      return result
-    }
-
-    await pause(RETRY_MS)
   }
 
-  return {
+  return result ?? {
     written: false,
     code: 'BUSY',
     message: 'Another save is still in progress. Try again.',
