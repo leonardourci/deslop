@@ -40,26 +40,14 @@ const reviewNote = ({
   oldName = '2026-12-21-7-change.md',
   newName = '2026-12-22-7-change.md',
   text = 'What changed\n',
-  unquotedPaths = false,
 }: {
   t: TestContext
   nameless?: string[]
   oldName?: string
   newName?: string
   text?: string
-  unquotedPaths?: boolean
 }) => {
   const f = createScratchRepo({ t: t })
-
-  if (unquotedPaths) {
-    f.git({
-      args: [
-        'config',
-        'core.quotePath',
-        'false',
-      ],
-    })
-  }
 
   if (nameless) {
     f.config.reuseIgnoresNames = nameless
@@ -147,14 +135,52 @@ test(
   },
 )
 
-test('quoted file names can be renamed without another review', t => {
-  const f = reviewNote({
-    t,
-    nameless: ['notes/**'],
-    oldName: 'café-😀".md',
-    newName: 'cafe.md',
-    unquotedPaths: true,
+test('quoted file names and folders whose names hold " b/" keep the review when renamed', t => {
+  const f = createScratchRepo({ t })
+  f.config.reuseIgnoresNames = ['notes/**']
+  f.configure()
+  f.git({
+    args: [
+      'config',
+      'core.quotePath',
+      'false',
+    ],
   })
+  writeNote({
+    f,
+    name: 'café-😀".md',
+    text: 'Quoted name\n',
+  })
+  writeNote({
+    f,
+    name: 'old b/first.md',
+    text: 'Folder name\n',
+  })
+  f.commit()
+  passed({
+    result: f.call({
+      args: [
+        'run',
+        '--reviewer',
+        'fixture',
+      ],
+    }),
+  })
+  f.git({
+    args: [
+      'mv',
+      'notes/café-😀".md',
+      'notes/cafe.md',
+    ],
+  })
+  f.git({
+    args: [
+      'mv',
+      'notes/old b/first.md',
+      'notes/old b/second.md',
+    ],
+  })
+  f.commit()
   const result = f.call({
     args: [
       'run',
@@ -167,26 +193,9 @@ test('quoted file names can be renamed without another review', t => {
     result.stdout,
     /review: reused from /,
   )
-})
-
-test('a renamed file in a folder whose name holds " b/" keeps the review', t => {
-  const f = reviewNote({
-    t,
-    nameless: ['notes/**'],
-    oldName: 'old b/first.md',
-    newName: 'old b/second.md',
-  })
-  const result = f.call({
-    args: [
-      'run',
-      '--reviewer',
-      'fixture',
-    ],
-  })
-  passed({ result })
-  assert.match(
-    result.stdout,
-    /review: reused from /,
+  assert.equal(
+    f.load().calls.length,
+    1,
   )
 })
 
