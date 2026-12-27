@@ -1,3 +1,4 @@
+import { writeNote } from '../notes.ts'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { git, DeslopError, stopRequested, allowCleanupCommands } from '../process.ts'
 import { intentSection } from '../review.ts'
@@ -279,7 +280,7 @@ export async function updateMarkerQuestions({
   config: Config
   data: RunData
 }) {
-  const marker = JSON.parse(await git({
+  const previous = await git({
     cwd,
     args: [
       'notes',
@@ -287,24 +288,20 @@ export async function updateMarkerQuestions({
       'show',
       head,
     ],
-  }))
+  })
+  const marker = JSON.parse(previous)
   marker.questions = {
     open: data.questions.open,
     blockers: data.questions.blockers,
   }
   marker.finishedAt = new Date().toISOString()
-  await git({
+  data.proof = marker
+  data.checks = marker.checks
+  await writeNote({
     cwd,
-    args: [
-      'notes',
-      '--ref=deslop',
-      'add',
-      '-f',
-      '-m',
-      JSON.stringify(marker),
-      head,
-    ],
-    finishOnStop: true,
+    head: head,
+    marker,
+    expectedNote: previous,
   })
   data.verdict = 'passed'
   data.head = head
