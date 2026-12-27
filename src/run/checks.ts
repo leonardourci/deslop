@@ -1,3 +1,4 @@
+import { writeNote } from '../notes.ts'
 import type { Selection } from '../types.ts'
 import { join } from 'node:path'
 import { git, DeslopError } from '../process.ts'
@@ -658,18 +659,10 @@ async function writeProof({
     finishedAt: new Date().toISOString(),
     run: file,
   }
-  await git({
+  await writeNote({
     cwd,
-    args: [
-      'notes',
-      '--ref=deslop',
-      'add',
-      '-f',
-      '-m',
-      JSON.stringify(marker),
-      data.head,
-    ],
-    finishOnStop: true,
+    head: data.head,
+    marker,
   })
 
   try {

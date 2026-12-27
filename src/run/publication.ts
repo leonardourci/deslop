@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { commitStatus, github, repository } from '../github.ts'
-import { optionalGit } from '../git.ts'
+import { writeNote } from '../notes.ts'
 import { costLine } from '../cost.ts'
 import { reviewerName } from '../review.ts'
 import type { Check, Config, RunData } from '../types.ts'
@@ -198,14 +198,9 @@ export async function invalidate({
   head: string
   branch: string
 }) {
-  await optionalGit({
+  await writeNote({
     cwd,
-    args: [
-      'notes',
-      '--ref=deslop',
-      'remove',
-      head,
-    ],
+    head,
   })
 
   try {

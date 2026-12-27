@@ -1,3 +1,4 @@
+import { writeNote } from '../notes.ts'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { git, DeslopError, stopRequested, allowCleanupCommands } from '../process.ts'
 import { intentSection } from '../review.ts'
@@ -293,18 +294,10 @@ export async function updateMarkerQuestions({
     blockers: data.questions.blockers,
   }
   marker.finishedAt = new Date().toISOString()
-  await git({
+  await writeNote({
     cwd,
-    args: [
-      'notes',
-      '--ref=deslop',
-      'add',
-      '-f',
-      '-m',
-      JSON.stringify(marker),
-      head,
-    ],
-    finishOnStop: true,
+    head,
+    marker,
   })
   data.verdict = 'passed'
   data.head = head
