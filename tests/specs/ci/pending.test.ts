@@ -33,10 +33,12 @@ function pushedRepo({
   t,
   state,
   asleepMs,
+  speed = 10,
 }: {
   t: TestContext
   state: object
   asleepMs?: number
+  speed?: number
 }) {
   const f = createScratchRepo({ t: t })
   f.config.kinds[0].checks = [
@@ -48,7 +50,7 @@ function pushedRepo({
   f.push()
   fastForwardCiWaits({
     f,
-    speed: 10,
+    speed,
     asleepMs,
   })
   f.save({
@@ -301,6 +303,7 @@ for (const {
 test('a configured CI wait limit expires queued checks and a later run can recover', t => {
   const f = pushedRepo({
     t,
+    speed: 1,
     state: {
       checks: [queued],
       checksLater: [{
