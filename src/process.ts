@@ -382,7 +382,12 @@ export async function stoppable<T>({ work }: { work: () => Promise<T> }) {
 }
 
 export function allowCleanupCommands() {
+  const previous = cleaningUp
   cleaningUp = true
+
+  return () => {
+    cleaningUp = previous
+  }
 }
 
 function signalChild({

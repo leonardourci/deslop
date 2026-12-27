@@ -113,7 +113,7 @@ function installBarrier({
 const fs = require('node:fs');
 const cp = require('node:child_process');
 const args = process.argv.slice(2);
-if (args[0] === 'write-tree' || (args[0] === 'notes' && ['add', 'remove'].some(v => args.includes(v)))) {
+if (args[0] === 'notes' && ['add', 'remove'].some(v => args.includes(v))) {
   const barrier = process.env.NOTE_BARRIER;
   fs.writeFileSync(barrier + '/${index}', 'ready');
   while (![0, 1].every(i => fs.existsSync(barrier + '/' + i)) && !fs.existsSync(barrier + '/cancel')) {
@@ -124,6 +124,19 @@ if (args[0] === 'write-tree' || (args[0] === 'notes' && ['add', 'remove'].some(v
 const result = cp.spawnSync(${JSON.stringify(f.gitBin)}, args, { stdio: 'inherit' });
 process.exit(result.status ?? 1);
 `, { mode: 0o755 })
+}
+
+function noPrivateRefs({ f }: { f: ReturnType<typeof createScratchRepo> }) {
+  assert.equal(
+    f.git({
+      args: [
+        'for-each-ref',
+        '--format=%(refname)',
+        'refs/notes/deslop-*',
+      ],
+    }),
+    '',
+  )
 }
 
 test('same-second concurrent reviews in worktrees retain both proofs and their run records', async t => {
@@ -213,6 +226,7 @@ test('same-second concurrent reviews in worktrees retain both proofs and their r
         heads[index],
       )
       passed({ result: f.call({ args: ['status'] }) })
+      noPrivateRefs({ f })
       assert.equal(
         f.runs().length,
         iteration + 1,
@@ -276,6 +290,7 @@ test('a failed proof write cannot report passed or publish success', t => {
     f.load().github.some(args => args.includes('state=success')),
     false,
   )
+  noPrivateRefs({ f })
 })
 
 test('a concurrent removal and write retain the new proof and remove the failed one', async t => {
@@ -346,6 +361,7 @@ test('a concurrent removal and write retain the new proof and remove the failed 
     barrier,
     firstStatus: 1,
   })
+  noPrivateRefs({ f: first })
   assert.equal(
     first.call({ args: ['status'] }).status,
     1,
@@ -375,3 +391,67 @@ test('a concurrent removal and write retain the new proof and remove the failed 
     1,
   )
 })
+
+for (const stage of [
+  'private',
+  'shared',
+]) {
+  test(`a stop after ${stage} ref update cleans private refs and prevents publication`, t => {
+    const f = createScratchRepo({ t })
+    f.config.publishLocal = true
+    f.configure()
+    f.commit()
+    f.push()
+    passed({
+      result: f.call({
+        args: [
+          'run',
+          '--local',
+          '--base',
+          'main',
+          '--reviewer',
+          'fixture',
+        ],
+      }),
+    })
+    const publications = f.load().github.filter(args => args.includes('state=success')).length
+    unlinkSync(join(
+      f.bin,
+      'git',
+    ))
+    writeFileSync(join(
+      f.bin,
+      'git',
+    ), `#!/usr/bin/env node
+const cp = require('node:child_process');
+const args = process.argv.slice(2);
+const result = cp.spawnSync(${JSON.stringify(f.gitBin)}, args, { stdio: 'inherit' });
+const target = ${JSON.stringify(stage)} === 'private'
+  ? args[1]?.startsWith('refs/notes/deslop-') : args[1] === 'refs/notes/deslop';
+if (result.status === 0 && args[0] === 'update-ref' && target) {
+  process.kill(process.ppid, 'SIGTERM');
+}
+process.exit(result.status ?? 1);
+`, { mode: 0o755 })
+    const result = f.call({
+      args: [
+        'run',
+        '--local',
+        '--base',
+        'main',
+        '--reviewer',
+        'fixture',
+      ],
+    })
+    assert.equal(
+      result.status,
+      stage === 'shared' ? 0 : 1,
+      result.stdout + result.stderr,
+    )
+    assert.equal(
+      f.load().github.filter(args => args.includes('state=success')).length,
+      publications,
+    )
+    noPrivateRefs({ f })
+  })
+}
