@@ -107,9 +107,20 @@ test(
     const statusPostLimitMs = SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND
     writeFileSync(
       preloader,
-      `const original=setTimeout;global.setTimeout=(fn,ms,...args)=>original(fn,ms===${statusPostLimitMs}?1000:ms,...args);`,
+      `const cp = require('node:child_process'), spawn = cp.spawn;
+const now = performance.now.bind(performance);
+let elapsed = 0;
+performance.now = () => now() + elapsed;
+cp.spawn = (command, args, options) => {
+  const child = spawn(command, args, options);
+  if (command === 'gh' && args.includes('POST') && args.includes('state=success') && args.some(arg => arg.includes('/statuses/'))) {
+    child.once('spawn', () => { elapsed += ${statusPostLimitMs}; });
+  }
+  return child;
+};
+require('node:module').syncBuiltinESMExports();`,
     )
-    f.env.NODE_OPTIONS = `--require=${preloader}`
+    f.env.NODE_OPTIONS = `${f.env.NODE_OPTIONS || ''} --require=${preloader}`
     const s = f.load()
     s.publicationHang = true
     f.save({ value: s })

@@ -237,7 +237,6 @@ test('same-second concurrent reviews in worktrees retain both proofs and their r
         }).head,
         heads[index],
       )
-      passed({ result: f.call({ args: ['status'] }) })
       noPrivateRefs({ f })
       assert.equal(
         f.runs().length,
@@ -245,6 +244,11 @@ test('same-second concurrent reviews in worktrees retain both proofs and their r
       )
     })
   }
+
+  ;[
+    first,
+    second,
+  ].forEach(f => passed({ result: f.call({ args: ['status'] }) }))
 })
 
 test('a failed proof write cannot report passed or publish success', t => {
