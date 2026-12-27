@@ -218,6 +218,10 @@ export async function runChecks({
     cwd,
     head,
     names: selection.checks,
+    timeoutMs: config.ciTimeoutMinutes === undefined ? undefined : agentTimeoutDelay({
+      minutes: config.ciTimeoutMinutes,
+      setting: 'ciTimeoutMinutes',
+    }),
   })
 
   for (const [
