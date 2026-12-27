@@ -31,7 +31,7 @@ If the branch diff is unchanged since a passed run (for example after merging ma
 
 ## Files
 
-- `.deslop/runs/<id>/run.json`: the live run file (status, step, record path, cost, questions).
+- `.deslop/runs/<id>/run.json`: the live run file (deslop's version, branch, head, status, step, record path, cost, questions).
 - The review record path is in the summary under `details:`. Run `deslop shape` before reading a large one.
 - `git notes --ref=deslop show HEAD`: the proof note.
 
