@@ -25,6 +25,7 @@ export type Config = MopSettings & {
   checkFixAttempts?: number
   commandTimeoutMinutes?: Record<string, number>
   reviewerModels?: Record<string, ModelChoice>
+  ciTimeoutMinutes?: number
   agentTimeoutMinutes?: number
   reviewers?: Record<string, Provider>
   publishLocal?: boolean

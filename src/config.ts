@@ -1,4 +1,4 @@
-import { validateMopSettings } from '../mops/settings.ts'
+import { configDiagnostics, pointer } from './config/diagnostics.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -7,20 +7,23 @@ import picomatch from 'picomatch'
 import { git, DeslopError } from './process.ts'
 import { regularFile } from './scope.ts'
 import { optionalGit } from './git.ts'
-import type { Config, Kind, ModelChoice, Places, Selection, Settings } from './types.ts'
+import type { Config, Kind, Places, Selection, Settings } from './types.ts'
 import {
   DEFAULT_SKILLS,
   canonicalSkill,
   defaultSkills,
   instructionPaths,
 } from './instructions.ts'
-import { TRY_MODES } from './try.ts'
 import { testLayoutRule } from './test-layout.ts'
 
+export type InstructionSource = {
+  scope: 'project' | 'machine' | 'environment'
+  path: string
+  pointer: string
+}
 const MILLISECONDS_PER_MINUTE = 60_000
 const ORIGIN_COMPONENTS = 2
 const REPO_HASH_LENGTH = 8
-const PRICE_COMPONENTS = 3
 
 export const CONFIG_FILE = 'deslop.config.json'
 
@@ -33,13 +36,6 @@ function fail({ message }: { message: string }): never {
 
 function object({ value }: { value: unknown }) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-function strings({ value }: { value: unknown }) {
-  return (
-    Array.isArray(value) &&
-    value.every(item => typeof item === 'string' && item.trim())
-  )
 }
 
 export function readJson({ path }: { path: string }) {
@@ -80,253 +76,23 @@ export function agentTimeoutDelay({
   )
 }
 
-function validateCommandTimeouts({ config }: { config: Config }) {
-  const { commandTimeoutMinutes = {} } = config
-
-  if (!object({ value: commandTimeoutMinutes })) {
-    fail({ message: 'commandTimeoutMinutes must map command names to minutes' })
-  }
-
-  Object.entries(commandTimeoutMinutes).forEach(([
-    name,
-    minutes,
-  ]) => {
-    if (!Object.hasOwn(
-      config.commands,
-      name,
-    )) {
-      fail({ message: `commandTimeoutMinutes names an unknown command: ${name}` })
-    }
-
-    agentTimeoutDelay({
-      minutes,
-      setting: `commandTimeoutMinutes[${JSON.stringify(name)}]`,
-    })
-  })
-}
-
-export function validateModels({ models = {} }: { models?: Record<string, ModelChoice> }) {
-  if (!object({ value: models })) {
-    fail({ message: 'reviewerModels must be an object' })
-  }
-
-  ;(Object.entries(models)).forEach(([
-    provider,
-    choice,
-  ]) => {
-    if (
-      !object({ value: choice }) ||
-      !Object.keys(choice).every(key => [
-        'model',
-        'effort',
-      ].includes(key)) ||
-      !Object.values(choice).every(
-        value => typeof value === 'string' && value.trim(),
-      )
-    ) {
-      fail({ message: `Invalid model settings for ${provider}` })
-    }
-  })
-}
-
-const repositoryPath = ({ path }: { path: unknown }) => typeof path === 'string'
-  && /^[^/]/.test(path)
-  && !path.split('/').includes('..')
-
 export function validateConfig({
   config,
   root,
 }: {
-  config: Config
+  config: unknown
   root: string
 }) {
-  const keys = [
-    'commands',
-    'kinds',
-    'instructions',
-    'checkFixAttempts',
-    'commandTimeoutMinutes',
-    'reviewerModels',
-    'agentTimeoutMinutes',
-    'reviewers',
-    'publishLocal',
-    'fallbackLint',
-    'tryNotes',
-    'tryPaths',
-    'tryBrowser',
-    'reReview',
-    'prBody',
-    'reuseIgnoresNames',
-    'testLayout',
-    'mops',
-    'facts',
-    'maxLines',
-    'comments',
-    'logging',
-  ]
-
-  if (!object({ value: config }) || Object.keys(config).some(key => !keys.includes(key))) {
-    fail({ message: 'Config contains unsupported settings' })
-  }
-
-  if (
-    !object({ value: config.commands }) ||
-    !Object.values(config.commands).every(
-      command => typeof command === 'string' && command.trim(),
-    )
-  ) {
-    fail({ message: 'commands must map names to shell commands' })
-  }
-
-  if (
-    config.checkFixAttempts !== undefined &&
-    (!Number.isInteger(config.checkFixAttempts) || config.checkFixAttempts < 0)
-  ) {
-    fail({ message: 'checkFixAttempts must be a nonnegative integer' })
-  }
-
-  if (
-    config.publishLocal !== undefined &&
-    typeof config.publishLocal !== 'boolean'
-  ) {
-    fail({ message: 'publishLocal must be boolean' })
-  }
-
-  if (
-    config.fallbackLint !== undefined &&
-    typeof config.fallbackLint !== 'boolean'
-  ) {
-    fail({ message: 'fallbackLint must be boolean' })
-  }
-
-  if (config.reuseIgnoresNames !== undefined && !(Array.isArray(config.reuseIgnoresNames)
-    && config.reuseIgnoresNames.every(glob => typeof glob === 'string' && glob.trim()))) {
-    fail({ message: 'reuseIgnoresNames must be a list of nonempty globs' })
-  }
-
-  if (config.reReview !== undefined && typeof config.reReview !== 'boolean') {
-    fail({ message: 'reReview must be boolean' })
-  }
-
-  if (config.prBody !== undefined && ![
-    'suggest',
-    'apply',
-    'off',
-  ].includes(config.prBody)) {
-    fail({ message: 'prBody must be suggest, apply or off' })
-  }
-
-  if (
-    config.tryNotes !== undefined &&
-    !(typeof config.tryNotes === 'string' && config.tryNotes.trim())
-  ) {
-    fail({ message: 'tryNotes must be a nonempty string' })
-  }
-
-  const { tryPaths = [] } = config
-
-  if (!Array.isArray(tryPaths) || !tryPaths.every(path => repositoryPath({ path }))) {
-    fail({ message: 'tryPaths must list paths inside the repository' })
-  }
-
-  if (
-    config.tryBrowser !== undefined &&
-    !(typeof config.tryBrowser === 'string' && config.tryBrowser.trim())
-  ) {
-    fail({ message: 'tryBrowser must be a nonempty string' })
-  }
-
-  try {
-    validateMopSettings({ config })
-  } catch (error) {
-    fail({ message: error.message })
-  }
-
-  if (config.instructions !== undefined) {
-    validateInstructions({
-      instructions: config.instructions,
-      root,
-    })
-  }
-
-  if (!Array.isArray(config.kinds) || !config.kinds.length) {
-    fail({ message: 'kinds must be nonempty' })
-  }
-
-  const names = new Set<string>()
-
-  ;(config.kinds).forEach(kind => {
-    if (
-      !object({ value: kind }) ||
-      typeof kind.name !== 'string' ||
-      names.has(kind.name) ||
-      !strings({ value: kind.match }) ||
-      !kind.match.length ||
-      !strings({ value: kind.commands }) ||
-      !strings({ value: kind.checks })
-    ) {
-      fail({ message: 'Each kind needs a unique name, patterns, commands and checks' })
-    }
-
-    if (kind.ciRequired !== undefined && typeof kind.ciRequired !== 'boolean') {
-      fail({ message: `ciRequired must be boolean in ${kind.name}` })
-    }
-
-    if (kind.try !== undefined && !TRY_MODES.includes(kind.try)) {
-      fail({ message: `try must be none, code or ui in ${kind.name}` })
-    }
-
-    if (kind.ciRequired && !kind.checks.length) {
-      fail({ message: `ciRequired needs CI checks in ${kind.name}` })
-    }
-
-    names.add(kind.name)
-
-    if (kind.commands.some(name => !Object.hasOwn(
-      config.commands,
-      name,
-    ))) {
-      fail({ message: `Unknown command in ${kind.name}` })
-    }
-
-    if (
-      kind.checks.some(
-        name => name === 'deslop' || /^coderabbit(?:ai)?$/i.test(name),
-      )
-    ) {
-      fail({ message: 'Checks cannot include deslop or CodeRabbit' })
-    }
-
-    if (
-      kind.instructions !== undefined &&
-      (!strings({ value: kind.instructions }) ||
-        kind.instructions.some(
-          name =>
-            !Object.hasOwn(
-              DEFAULT_SKILLS,
-              canonicalSkill({ name }),
-            ) &&
-            !Object.hasOwn(
-              config.instructions || {},
-              name,
-            ),
-        ))
-    ) {
-      fail({ message: `Unknown instructions in ${kind.name}` })
-    }
+  const errors = configDiagnostics({
+    value: config,
+    root,
   })
 
-  if (config.agentTimeoutMinutes !== undefined) {
-    agentTimeoutDelay({ minutes: config.agentTimeoutMinutes })
+  if (errors.length) {
+    fail({ message: errors.map(error => error.message).join('\n') })
   }
 
-  validateCommandTimeouts({ config })
-
-  validateModels({ models: config.reviewerModels })
-
-  validateReviewers({ reviewers: config.reviewers })
-
-  return config
+  return config as Config
 }
 
 export function select({
@@ -549,53 +315,15 @@ export function loadSettings({ home }: { home: string }): Settings {
     home,
     'settings.json',
   )
-  const settings = existsSync(file) ? readJson({ path: file }) : {}
+  const settings: Settings = existsSync(file) ? readJson({ path: file }) : {}
+  const errors = configDiagnostics({
+    value: settings,
+    root: home,
+    scope: 'person',
+  })
 
-  if (
-    !object({ value: settings }) ||
-    Object.keys(settings).some(
-      key => ![
-        'reviewer',
-        'reviewerModels',
-        'agentTimeoutMinutes',
-        'prices',
-      ].includes(key),
-    )
-  ) {
-    fail({ message: 'Unsupported machine settings' })
-  }
-
-  if (
-    settings.reviewer !== undefined &&
-    !(typeof settings.reviewer === 'string' && settings.reviewer.trim()) &&
-    !(strings({ value: settings.reviewer }) && settings.reviewer.length)
-  ) {
-    fail({ message: 'reviewer must be a provider or nonempty list' })
-  }
-
-  if (settings.agentTimeoutMinutes !== undefined) {
-    agentTimeoutDelay({ minutes: settings.agentTimeoutMinutes })
-  }
-
-  validateModels({ models: settings.reviewerModels })
-
-  if (
-    settings.prices !== undefined &&
-    (!object({ value: settings.prices }) ||
-      !Object.values(settings.prices).every(
-        price =>
-          object({ value: price }) &&
-          Object.keys(price).length === PRICE_COMPONENTS &&
-          [
-            'in',
-            'cached',
-            'out',
-          ].every(
-            key => typeof price[key] === 'number' && Number.isFinite(price[key]) && price[key] >= 0,
-          ),
-      ))
-  ) {
-    fail({ message: 'prices must map models to {"in", "cached", "out"} dollars per million tokens' })
+  if (errors.length) {
+    fail({ message: errors.map(error => error.message).join('\n') })
   }
 
   return settings
@@ -668,8 +396,64 @@ export async function loadConfig({
     root: places.root,
     config: readJson({ path: file }),
   })
+
+  return await resolveConfig({
+    places,
+    config,
+    env,
+    source: {
+      scope: file === join(
+        places.root,
+        CONFIG_FILE,
+      ) ? 'project' : 'machine',
+      path: file,
+    },
+  })
+}
+
+export async function resolveConfig({
+  places,
+  config,
+  env = process.env,
+  origins = {},
+  source = {
+    scope: 'project',
+    path: join(
+      places.root,
+      CONFIG_FILE,
+    ),
+  },
+}: {
+  places: Places
+  config: Config
+  env?: NodeJS.ProcessEnv
+  origins?: Record<string, InstructionSource>
+  source?: Pick<InstructionSource, 'scope' | 'path'>
+}) {
+  const tracked = await repoSkills({ root: places.root })
+  Object.entries(tracked).forEach(([
+    name,
+    path,
+  ]) => {
+    origins[name] = {
+      scope: 'project',
+      path,
+      pointer: '',
+    }
+  })
+  Object.keys(config.instructions || {}).forEach(name => {
+    origins[canonicalSkill({ name })] = {
+      ...source,
+      pointer: pointer({
+        parts: [
+          'instructions',
+          name,
+        ],
+      }),
+    }
+  })
   config.instructions = {
-    ...(await repoSkills({ root: places.root })),
+    ...tracked,
     ...instructionPaths({
       root: places.root,
       instructions: config.instructions,
@@ -681,30 +465,41 @@ export async function loadConfig({
   )
 
   if (existsSync(localSkills) && statSync(localSkills).isDirectory()) {
+    const local = instructionPaths({
+      root: localSkills,
+      instructions: Object.fromEntries(
+        readdirSync(localSkills)
+          .filter(name => {
+            const file = join(
+              localSkills,
+              name,
+              'SKILL.md',
+            )
+
+            return existsSync(file) && statSync(file).isFile()
+          })
+          .map(name => [
+            name,
+            join(
+              name,
+              'SKILL.md',
+            ),
+          ]),
+      ),
+    })
+    Object.entries(local).forEach(([
+      name,
+      path,
+    ]) => {
+      origins[name] = {
+        scope: 'machine',
+        path: String(path),
+        pointer: '',
+      }
+    })
     config.instructions = {
       ...config.instructions,
-      ...instructionPaths({
-        root: localSkills,
-        instructions: Object.fromEntries(
-          readdirSync(localSkills)
-            .filter(name => {
-              const file = join(
-                localSkills,
-                name,
-                'SKILL.md',
-              )
-
-              return existsSync(file) && statSync(file).isFile()
-            })
-            .map(name => [
-              name,
-              join(
-                name,
-                'SKILL.md',
-              ),
-            ]),
-        ),
-      }),
+      ...local,
     }
   }
 
@@ -716,6 +511,13 @@ export async function loadConfig({
       instructions,
       root,
     })
+    Object.keys(instructions).forEach(name => {
+      origins[canonicalSkill({ name })] = {
+        scope: 'environment',
+        path: localFile,
+        pointer: pointer({ parts: [name] }),
+      }
+    })
     config.instructions = {
       ...config.instructions,
       ...instructionPaths({
@@ -726,22 +528,4 @@ export async function loadConfig({
   }
 
   return config
-}
-
-function validateReviewers({ reviewers = {} }: { reviewers?: Config['reviewers'] }) {
-  if (!object({ value: reviewers })) {
-    fail({ message: 'reviewers must map provider names to commands' })
-  }
-
-  ;(Object.values(reviewers)).forEach(reviewer => {
-    if (
-      !object({ value: reviewer }) ||
-        !strings({ value: reviewer.command }) ||
-        !reviewer.command.length ||
-        (reviewer.resume !== undefined &&
-          (!strings({ value: reviewer.resume }) || !reviewer.resume.length))
-    ) {
-      fail({ message: 'Custom providers need argv command and optional resume arrays' })
-    }
-  })
 }

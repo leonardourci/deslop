@@ -33,9 +33,11 @@ const success = {
 function waitingRun({
   t,
   state,
+  speed = 1,
 }: {
   t: TestContext
   state: Record<string, unknown>
+  speed?: number
 }) {
   const f = createScratchRepo({ t })
   f.config.checkFixAttempts = 0
@@ -44,7 +46,7 @@ function waitingRun({
   f.push()
   fastForwardCiWaits({
     f,
-    speed: 1,
+    speed,
   })
   f.save({
     value: {
@@ -169,6 +171,7 @@ for (const [
         refusals,
       } = waitingRun({
         t,
+        speed: 5,
         state: {
           refusal: {
             ...refusal,
