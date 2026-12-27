@@ -497,3 +497,51 @@ async function reusableCommit({
 
   return undefined
 }
+
+export function recoverableProof({
+  folder,
+  reviews,
+  head,
+}: {
+  folder: string
+  reviews: string
+  head: string
+}) {
+  const latest = (existsSync(reviews) ? readdirSync(reviews) : [])
+    .flatMap(branch => branchRecords({
+      folder: join(
+        reviews,
+        branch,
+      ),
+    }))
+    .sort((
+      left,
+      right,
+    ) => (left.record.finishedAt ?? left.record.date)
+      .localeCompare(right.record.finishedAt ?? right.record.date))
+    .filter(({ record }) => record.head === head)
+    .at(-1)
+  const record = latest?.record
+
+  if (!record || !latest.path.startsWith(`${folder}/`) || record.verdict !== 'passed' || !record.reviewedBy ||
+      !record.checks?.length || !record.checks.every(check => check.ok === true)) {
+    return undefined
+  }
+
+  return record.proof ?? {
+    version: 1,
+    head,
+    verdict: 'passed',
+    checks: record.checks,
+    mode: record.mode,
+    paths: record.paths,
+    commits: record.commits,
+    reviewedBy: record.reviewedBy,
+    questions: record.questions && {
+      open: record.questions.open,
+      blockers: record.questions.blockers,
+    },
+    finishedAt: record.date,
+    run: latest.path,
+  }
+}

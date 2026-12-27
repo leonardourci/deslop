@@ -1,9 +1,13 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeNote } from '../notes.ts'
+import { branchFolder, recoverableProof } from '../run/records.ts'
 import type { Config } from '../types.ts'
 
 import { loadConfig, select } from '../config.ts'
 import { git } from '../process.ts'
 import { currentRun, readRun } from '../run.ts'
-import { liveOwner } from '../local.ts'
+import { exclusiveRun, liveOwner } from '../local.ts'
 import { dirtyPaths, optionalGit } from '../git.ts'
 import { branchInfo, originBranch } from '../github.ts'
 import { publishSuccess } from '../publication.ts'
@@ -117,6 +121,18 @@ export async function status({
   }
 
   const dirty = (await dirtyPaths({ cwd })).length
+
+  if (!marker && options.publish && !dirty && !liveOwner({ file: places.lock })) {
+    marker = await exclusiveRun({
+      file: places.lock,
+      work: async () => await restoreProof({
+        places,
+        cwd,
+        head,
+      }),
+    })
+  }
+
   const valid =
     !dirty &&
     marker?.version === 1 &&
@@ -284,5 +300,102 @@ async function publicationTarget({
   return {
     remoteBranch,
     selection,
+  }
+}
+
+async function restoreProof({
+  places,
+  cwd,
+  head,
+}: {
+  places: Places
+  cwd: string
+  head: string
+}) {
+  const expectedRef = await optionalGit({
+    cwd,
+    args: [
+      'rev-parse',
+      '--verify',
+      'refs/notes/deslop',
+    ],
+  })
+  const currentHead = await git({
+    cwd,
+    args: [
+      'rev-parse',
+      'HEAD',
+    ],
+  })
+
+  if (head !== currentHead || (await dirtyPaths({ cwd })).length || otherRunActive({ places })) {
+    return undefined
+  }
+
+  const branch = await git({
+    cwd,
+    args: [
+      'symbolic-ref',
+      '--short',
+      'HEAD',
+    ],
+  })
+  const marker = recoverableProof({
+    reviews: join(
+      places.repoHome,
+      'reviews',
+    ),
+    folder: branchFolder({
+      places,
+      branch,
+    }),
+    head,
+  })
+
+  if (marker) {
+    await writeNote({
+      cwd,
+      head,
+      marker,
+      expectedRef,
+      expectedNote: null,
+    })
+  }
+
+  return marker
+}
+
+function otherRunActive({ places }: { places: Places }) {
+  let worktrees: string[] = []
+
+  try {
+    worktrees = readdirSync(join(
+      places.common,
+      'worktrees',
+    ))
+  } catch (error) {
+    assertMissingWorktrees({ error })
+  }
+
+  const locks = [
+    join(
+      places.common,
+      'deslop.lock',
+    ),
+    ...worktrees.map(name =>
+      join(
+        places.common,
+        'worktrees',
+        name,
+        'deslop.lock',
+      )),
+  ]
+
+  return locks.some(file => file !== places.lock && liveOwner({ file }))
+}
+
+function assertMissingWorktrees({ error }: { error: NodeJS.ErrnoException }) {
+  if (error.code !== 'ENOENT') {
+    throw error
   }
 }
