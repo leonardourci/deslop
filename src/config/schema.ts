@@ -80,8 +80,8 @@ const kind: Schema = {
     ciRequired: {
       type: 'boolean',
       default: false,
-      title: 'Always require CI',
-      description: 'Run local commands, then require the named GitHub checks even with --local.',
+      title: 'Needed for the mark',
+      description: 'Without these GitHub checks green there is no mark.',
     },
     try: {
       enum: [
@@ -153,14 +153,14 @@ export const projectSchema: Schema = {
     reviewerModels: {
       ...models,
       title: 'Project model preferences',
-      description: 'Model and effort per provider; personal preferences and run flags take precedence.',
+      description: 'Model and effort per provider; your own preferences take precedence.',
       'x-deslop-group': 'reviewer',
     },
     agentTimeoutMinutes: {
       ...minutes,
       default: 45,
       title: 'Reviewer time limit',
-      description: 'Awake minutes per agent call; personal settings and --agent-timeout take precedence.',
+      description: "How long a reviewer may take before it is stopped. Your own setting wins over the project's.",
       'x-deslop-group': 'limits',
     },
     reviewers: {
@@ -190,8 +190,8 @@ export const projectSchema: Schema = {
     publishLocal: {
       type: 'boolean',
       default: false,
-      title: 'Publish local proof',
-      description: 'Allow passing local checks to publish a GitHub status for a pushed commit; required CI still applies.',
+      title: "Mark without GitHub's checks",
+      description: 'Put the mark on GitHub after the commands on this computer pass. Checks marked as needed for the mark must still be green.',
       'x-deslop-group': 'github',
     },
     fallbackLint: {
@@ -242,7 +242,7 @@ export const projectSchema: Schema = {
       ...strings,
       default: [],
       title: 'Ignore file names for reuse',
-      description: 'Git glob pathspecs whose within-folder renames can keep their review when content is unchanged.',
+      description: 'Files that may be renamed within their folder without a new review, as long as their content stays the same.',
       'x-deslop-group': 'more',
     },
     testLayout: {
