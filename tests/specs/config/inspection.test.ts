@@ -8,6 +8,7 @@ import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 import { writeMachineSettings } from '../../helpers/write-machine-settings.ts'
 
+const OVERFLOW_MINUTES = 35792
 const PERSONAL_LIMIT = 25
 const COMMAND_LIMIT = 15
 const DEFAULT_FIXES = 3
@@ -334,7 +335,7 @@ test('checking a proposal reports independent field errors together with pointer
     },
     kinds: [{
       name: 'UI',
-      match: ['**'],
+      match: [],
       commands: ['tset'],
       checks: ['deslop'],
       try: 'wrong',
@@ -365,10 +366,44 @@ test('checking a proposal reports independent field errors together with pointer
   assert.ok(paths.includes('/checkFixAttempts'))
   assert.ok(paths.includes('/agentTimeoutMinutes'))
   assert.ok(paths.includes('/unsupported'))
+  assert.equal(
+    checked.errors.find(error => error.path === '/kinds/0/match').message,
+    'UI needs at least one file pattern',
+  )
+  assert.equal(
+    checked.errors.find(error => error.path === '/agentTimeoutMinutes').message,
+    'Reviewer time limit must be more than 0 minutes',
+  )
+  assert.equal(
+    checked.errors.find(error => error.path === '/unsupported').message,
+    'deslop has no setting called "unsupported"',
+  )
   assert.match(
     checked.errors.find(error => error.path === '/kinds/0/commands/0').message,
     /UI.*tset.*format/,
   )
+
+  for (const minutes of [
+    -1,
+    OVERFLOW_MINUTES,
+  ]) {
+    const invalid = check({
+      f,
+      text: JSON.stringify({
+        ...f.config,
+        agentTimeoutMinutes: minutes,
+        checks: [],
+      }),
+    })
+    assert.equal(
+      invalid.status,
+      1,
+    )
+    const invalidPaths = JSON.parse(invalid.stdout).errors.map(error => error.path)
+    assert.ok(invalidPaths.includes('/agentTimeoutMinutes'))
+    assert.ok(invalidPaths.includes('/checks'))
+  }
+
   assert.ok(checked.errors.every(error => Number.isInteger(error.line)))
   assert.equal(
     f.load().calls.length,
@@ -427,6 +462,16 @@ test('valid proposals return exact canonical text and personal settings have the
   assert.ok(errors.includes('/reviewer'))
   assert.ok(errors.includes('/agentTimeoutMinutes'))
   assert.ok(errors.includes('/commands'))
+  const overflow = check({
+    f,
+    scope: 'person',
+    text: '{"prices":{"model":{"in":1e999,"cached":0,"out":0}}}',
+  })
+  assert.equal(
+    overflow.status,
+    1,
+  )
+  assert.ok(JSON.parse(overflow.stdout).errors.some(error => error.path === '/prices/model/in'))
   assert.equal(
     readFileSync(
       join(
@@ -504,6 +549,10 @@ test('proposal locations follow array items and escaped setting names', t => {
   )
   const errors = JSON.parse(result.stdout).errors
   assert.ok(errors.some(error => error.path === '/commands/a~1b~0c'))
+  assert.match(
+    errors.find(error => error.path === '/commands/a~1b~0c').message,
+    /a\/b~c/,
+  )
   assert.equal(
     errors.find(error => error.path === '/kinds/0/commands/0').line,
     BROKEN_LINE,

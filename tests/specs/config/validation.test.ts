@@ -84,7 +84,7 @@ test('invalid repo fields are all reported before any agent call', t => {
   })
   assert.match(
     errors,
-    /unsupported/,
+    /deslop has no setting called "mode"/,
   )
   assert.match(
     errors,
@@ -144,7 +144,7 @@ test('invalid repo fields are all reported before any agent call', t => {
   )
   assert.match(
     errors,
-    /agentTimeoutMinutes/,
+    /Reviewer time limit/,
   )
   assert.match(
     errors,
@@ -154,6 +154,41 @@ test('invalid repo fields are all reported before any agent call', t => {
     errors,
     /commandTimeoutMinutes names an unknown command: browser/,
   )
+  const inspected = f.call({
+    args: [
+      'config',
+      '--json',
+    ],
+  })
+  passed({ result: inspected })
+  const paths = JSON.parse(inspected.stdout).errors.map(error => error.path)
+
+  for (const path of [
+    '/mode',
+    '/checkFixAttempts',
+    '/instructions/code',
+    '/publishLocal',
+    '/kinds/0/ciRequired',
+    '/kinds/0/try',
+    '/kinds/1/checks',
+    '/tryNotes',
+    '/tryPaths/0',
+    '/testLayout',
+    '/mops/base',
+    '/mops/react',
+    '/maxLines',
+    '/comments',
+    '/logging',
+    '/agentTimeoutMinutes',
+    '/commandTimeoutMinutes/tests',
+    '/commandTimeoutMinutes/browser',
+  ]) {
+    assert.ok(
+      paths.some(found => found === path || found.startsWith(`${path}/`)),
+      path,
+    )
+  }
+
   const otherForms = rejectedConfig({
     f,
     config: {
@@ -184,7 +219,7 @@ test('invalid repo fields are all reported before any agent call', t => {
   )
   assert.match(
     otherForms,
-    /agentTimeoutMinutes/,
+    /Reviewer time limit/,
   )
   assert.match(
     otherForms,
@@ -204,7 +239,7 @@ test('invalid repo fields are all reported before any agent call', t => {
   )
   assert.match(
     wrongLayout,
-    /agentTimeoutMinutes/,
+    /Reviewer time limit/,
   )
   assert.equal(
     f.load().calls.length,
@@ -239,7 +274,7 @@ test('invalid machine timeouts are refused and the largest repo timeout is accep
     })
     assert.match(
       result.stderr,
-      /agentTimeoutMinutes/,
+      /Reviewer time limit/,
     )
   }
 

@@ -17,6 +17,7 @@ const KIND_FIELD_INDEX = 2
 const ajv = new Ajv({
   allErrors: true,
   jsonPointers: true,
+  strictNumbers: true,
 })
 const validators: Partial<Record<ConfigScope, ValidateFunction>> = {}
 
@@ -56,17 +57,24 @@ function errorPath({ error }: { error: ErrorObject }) {
 function schemaMessage({
   error,
   path,
-  scope,
+  value,
 }: {
   error: ErrorObject
   path: string
-  scope: ConfigScope
+  value: unknown
 }) {
   const parts = path.split('/').slice(1)
+    .map(part => part.replace(
+      /~1/g,
+      '/',
+    ).replace(
+      /~0/g,
+      '~',
+    ))
   const [field] = parts
 
   if (error.keyword === 'additionalProperties' && parts.length === 1) {
-    return `${scope === 'person' ? 'Unsupported machine settings' : 'Config contains unsupported settings'}: ${field}`
+    return `deslop has no setting called ${JSON.stringify(field)}`
   }
 
   if (field === 'reviewer') {
@@ -115,7 +123,25 @@ function schemaMessage({
   }
 
   if (field === 'agentTimeoutMinutes') {
-    return 'agentTimeoutMinutes must be a positive number of minutes with a delay of at most 2147483647 ms'
+    return error.keyword === 'maximum'
+      ? 'Reviewer time limit is too large; use at most 35791 minutes'
+      : 'Reviewer time limit must be more than 0 minutes'
+  }
+
+  if (field === 'commands') {
+    return parts.length === 1 ? 'Commands must be a named list of shell commands'
+      : `Command ${JSON.stringify(parts[1])} must be a nonempty shell command`
+  }
+
+  if (field === 'reviewers') {
+    return 'Reviewers must map provider names to commands for starting and continuing a review'
+  }
+
+  if (field === 'kinds' && parts[KIND_FIELD_INDEX] === 'match' && error.keyword === 'minItems') {
+    const kinds = record({ value })?.kinds
+    const kind = Array.isArray(kinds) ? record({ value: kinds[Number(parts[1])] }) : undefined
+
+    return `${kind?.name || 'This kind of change'} needs at least one file pattern`
   }
 
   if (field === 'reviewerModels') {
@@ -339,7 +365,7 @@ export function configDiagnostics({
       message: schemaMessage({
         error,
         path,
-        scope,
+        value,
       }),
     }
   })
