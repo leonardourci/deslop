@@ -11,6 +11,27 @@ import { until } from '../../helpers/watch-detached-run.ts'
 import { running } from '../../helpers/is-process-running.ts'
 import { failed, passed } from '../../helpers/run-deslop.ts'
 
+const BROWSER_START_LIMIT_MS = 30_000
+
+function expireAfterBrowserResponse({ f }: { f: ReturnType<typeof createScratchRepo> }) {
+  const preload = join(
+    f.home,
+    'browser-clock.cjs',
+  )
+  writeFileSync(preload, `const http = require('node:http'), get = http.get;
+const now = performance.now.bind(performance);
+let elapsed = 0;
+performance.now = () => now() + elapsed;
+http.get = (options, callback) => get(options, response => {
+  if (options.path === '/json/version') {
+    response.once('end', () => { elapsed += ${BROWSER_START_LIMIT_MS}; });
+  }
+  callback(response);
+});
+require('node:module').syncBuiltinESMExports();`)
+  f.env.NODE_OPTIONS += ` --require=${preload}`
+}
+
 function assertBrowserStopped({ pidFile }: { pidFile: string }) {
   const pid = Number(readFileSync(
     pidFile,
@@ -216,6 +237,7 @@ for (const [
         browser,
       } = uiRepo({ t })
       f.config.tryBrowser += ` ${flag}`
+      expireAfterBrowserResponse({ f })
       f.configure()
       f.commit()
       failed({
