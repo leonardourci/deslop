@@ -108,9 +108,12 @@ export function configurationChoices({
       )
 
       const found = workflowChecks({ file })
-      found.checks.forEach(name => {
-        checks.add(name)
-        ;(checkSources[name] ||= []).push(file)
+      found.checks.forEach(check => {
+        checks.add(check)
+        checkSources[check] = [
+          ...checkSources[check] ?? [],
+          file,
+        ]
       })
       warnings.push(...found.warnings)
     })
