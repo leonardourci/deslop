@@ -390,10 +390,12 @@ export function checkStates({
 }) {
   const latest = new Map<string, CheckState>()
 
+  const isCancelled = (run: CheckRun) => run.conclusion === 'cancelled'
+
   ;[...runs].sort((
     a,
     b,
-  ) => Number(a.conclusion === 'cancelled') - Number(b.conclusion === 'cancelled') || b.id - a.id).forEach(run => {
+  ) => Number(isCancelled(a)) - Number(isCancelled(b)) || b.id - a.id).forEach(run => {
     if (latest.has(`run:${run.name}`)) {
       return
     }
