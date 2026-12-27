@@ -280,7 +280,7 @@ export async function updateMarkerQuestions({
   config: Config
   data: RunData
 }) {
-  const previous = await git({
+  const marker = JSON.parse(await git({
     cwd,
     args: [
       'notes',
@@ -288,20 +288,16 @@ export async function updateMarkerQuestions({
       'show',
       head,
     ],
-  })
-  const marker = JSON.parse(previous)
+  }))
   marker.questions = {
     open: data.questions.open,
     blockers: data.questions.blockers,
   }
   marker.finishedAt = new Date().toISOString()
-  data.proof = marker
-  data.checks = marker.checks
   await writeNote({
     cwd,
     head: head,
     marker,
-    expectedNote: previous,
   })
   data.verdict = 'passed'
   data.head = head

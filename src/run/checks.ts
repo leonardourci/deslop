@@ -659,7 +659,6 @@ async function writeProof({
     finishedAt: new Date().toISOString(),
     run: file,
   }
-  data.proof = marker
   await writeNote({
     cwd,
     head: data.head,

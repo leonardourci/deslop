@@ -698,7 +698,6 @@ async function finishReview({
     })
   }
 
-  data.finishedAt = new Date().toISOString()
   save()
   printSummary({
     data,

@@ -168,7 +168,6 @@ export type Check = {
 export type RunData = {
   id: string
   date: string
-  finishedAt?: string
   repo: string
   branch: string
   pr?: number
@@ -227,7 +226,6 @@ export type RunData = {
   unstableCommands?: string[]
   upgradeWarning?: string
   remoteWarning?: string
-  proof?: Record<string, unknown>
   published?: boolean
   publicationError?: string
   statusReason?: string
