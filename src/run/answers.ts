@@ -296,7 +296,7 @@ export async function updateMarkerQuestions({
   marker.finishedAt = new Date().toISOString()
   await writeNote({
     cwd,
-    head: head,
+    head,
     marker,
   })
   data.verdict = 'passed'
