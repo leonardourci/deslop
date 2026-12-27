@@ -76,14 +76,6 @@ async function replace({
   return await exclusiveRun({
     file: `${path}.lock`,
     work: async () => {
-      if (currentHash({ path }) !== expect) {
-        return {
-          written: false,
-          code: 'CHANGED',
-          message: 'This file changed. Read it again before saving.',
-        }
-      }
-
       try {
         writeFileSync(
           temp,
@@ -183,52 +175,35 @@ async function attemptSave({
       expect,
     })
   } catch (error) {
-    return retryable({ error })
-  }
-}
+    if (error.code !== 'RUN_IN_PROGRESS') {
+      throw error
+    }
 
-function retryable({ error }: { error: { code?: string } }) {
-  if (error.code !== 'RUN_IN_PROGRESS') {
-    throw error
+    return undefined
   }
-
-  return undefined
 }
 
 async function retrySave({
   path,
   text,
   expect,
-  left = ATTEMPTS,
 }: {
   path: string
   text: string
   expect: string
-  left?: number
-}): Promise<Awaited<ReturnType<typeof replace>> | {
-  written: false
-  code: string
-  message: string
-}> {
-  const result = await attemptSave({
-    path,
-    text,
-    expect,
-  })
-
-  if (result) {
-    return result
-  }
-
-  if (left) {
-    await pause(RETRY_MS)
-
-    return await retrySave({
+}) {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    const result = await attemptSave({
       path,
       text,
       expect,
-      left: left - 1,
     })
+
+    if (result) {
+      return result
+    }
+
+    await pause(RETRY_MS)
   }
 
   return {
