@@ -44,13 +44,14 @@ function start({
       'data',
       chunk => output += chunk,
     )
+    let failure: Error | undefined
     child.on(
       'error',
-      reject,
+      error => failure = error,
     )
     child.on(
       'close',
-      code => code === expectedStatus ? resolve(output) : reject(new Error(output)),
+      code => code === expectedStatus ? resolve(output) : reject(failure ?? new Error(output)),
     )
   })
 }
@@ -58,26 +59,74 @@ function start({
 async function concurrentReviews({
   first,
   second,
+  barrier,
+  firstStatus = 0,
 }: {
   first: ReturnType<typeof createScratchRepo>
   second: ReturnType<typeof createScratchRepo>
+  barrier: string
+  firstStatus?: number
 }) {
   const controller = new AbortController()
+  const runs = [
+    start({
+      f: first,
+      signal: controller.signal,
+      expectedStatus: firstStatus,
+    }),
+    start({
+      f: second,
+      signal: controller.signal,
+    }),
+  ]
 
   try {
-    await Promise.all([
-      first,
-      second,
-    ].map(f => start({
-      f,
-      signal: controller.signal,
-    })))
+    await Promise.all(runs)
   } finally {
+    writeFileSync(
+      join(
+        barrier,
+        'cancel',
+      ),
+      '',
+    )
     controller.abort()
+    await Promise.allSettled(runs)
   }
 }
 
-test('concurrent reviews in worktrees retain both proofs and their run records', async t => {
+function installBarrier({
+  f,
+  index,
+}: {
+  f: ReturnType<typeof createScratchRepo>
+  index: number
+}) {
+  unlinkSync(join(
+    f.bin,
+    'git',
+  ))
+  writeFileSync(join(
+    f.bin,
+    'git',
+  ), `#!/usr/bin/env node
+const fs = require('node:fs');
+const cp = require('node:child_process');
+const args = process.argv.slice(2);
+if (args[0] === 'write-tree' || (args[0] === 'notes' && ['add', 'remove'].some(v => args.includes(v)))) {
+  const barrier = process.env.NOTE_BARRIER;
+  fs.writeFileSync(barrier + '/${index}', 'ready');
+  while (![0, 1].every(i => fs.existsSync(barrier + '/' + i)) && !fs.existsSync(barrier + '/cancel')) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+  if (fs.existsSync(barrier + '/cancel')) process.exit(1);
+}
+const result = cp.spawnSync(${JSON.stringify(f.gitBin)}, args, { stdio: 'inherit' });
+process.exit(result.status ?? 1);
+`, { mode: 0o755 })
+}
+
+test('same-second concurrent reviews in worktrees retain both proofs and their run records', async t => {
   const first = createScratchRepo({ t })
   const second = createScratchRepo({ t })
   rmSync(
@@ -110,26 +159,12 @@ test('concurrent reviews in worktrees retain both proofs and their run records',
       first,
       second,
     ].entries()) {
-    unlinkSync(join(
-      f.bin,
-      'git',
-    ))
-    writeFileSync(join(
-      f.bin,
-      'git',
-    ), `#!/usr/bin/env node
-const fs = require('node:fs');
-const cp = require('node:child_process');
-const args = process.argv.slice(2);
-if (args[0] === 'notes' && args.includes('add')) {
-  fs.writeFileSync(process.env.NOTE_BARRIER + '/${index}', 'ready');
-  while (![0, 1].every(i => fs.existsSync(process.env.NOTE_BARRIER + '/' + i))) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-  }
-}
-const result = cp.spawnSync(${JSON.stringify(first.gitBin)}, args, { stdio: 'inherit' });
-process.exit(result.status ?? 1);
-`, { mode: 0o755 })
+    f.env.GIT_AUTHOR_DATE = '2001-02-03T04:05:06Z'
+    f.env.GIT_COMMITTER_DATE = '2001-02-03T04:05:06Z'
+    installBarrier({
+      f,
+      index,
+    })
   }
 
   const heads = [
@@ -160,6 +195,7 @@ process.exit(result.status ?? 1);
     await concurrentReviews({
       first,
       second,
+      barrier,
     })
 
     ;[
@@ -239,5 +275,103 @@ test('a failed proof write cannot report passed or publish success', t => {
   assert.equal(
     f.load().github.some(args => args.includes('state=success')),
     false,
+  )
+})
+
+test('a concurrent removal and write retain the new proof and remove the failed one', async t => {
+  const first = createScratchRepo({ t })
+  first.config.commands.tests = 'node -e "process.exit(Number(process.env.FAIL_CHECK || 0))"'
+  first.config.checkFixAttempts = 0
+  first.configure()
+  first.commit()
+  passed({
+    result: first.call({
+      args: [
+        'run',
+        '--local',
+        '--base',
+        'main',
+        '--reviewer',
+        'fixture',
+      ],
+    }),
+  })
+  const second = createScratchRepo({ t })
+  rmSync(
+    second.root,
+    { recursive: true },
+  )
+  first.git({
+    args: [
+      'worktree',
+      'add',
+      '-b',
+      'second',
+      second.root,
+      'HEAD',
+    ],
+  })
+  second.git({
+    args: [
+      'commit',
+      '--allow-empty',
+      '-m',
+      'second head',
+    ],
+  })
+  const barrier = join(
+    first.home,
+    'remove-write',
+  )
+  mkdirSync(barrier)
+
+  for (const [
+    index,
+    f,
+  ] of [
+      first,
+      second,
+    ].entries()) {
+    f.env.NOTE_BARRIER = barrier
+    installBarrier({
+      f,
+      index,
+    })
+  }
+
+  first.env.FAIL_CHECK = '1'
+  await concurrentReviews({
+    first,
+    second,
+    barrier,
+    firstStatus: 1,
+  })
+  assert.equal(
+    first.call({ args: ['status'] }).status,
+    1,
+  )
+  passed({ result: second.call({ args: ['status'] }) })
+  const head = second.git({
+    args: [
+      'rev-parse',
+      'HEAD',
+    ],
+  })
+  assert.equal(
+    note({
+      f: second,
+      head,
+    }).head,
+    head,
+  )
+  assert.equal(
+    first.git({
+      args: [
+        'notes',
+        '--ref=deslop',
+        'list',
+      ],
+    }).split('\n').length,
+    1,
   )
 })

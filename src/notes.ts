@@ -1,81 +1,57 @@
-import { randomUUID } from 'node:crypto'
-import { git, DeslopError, stopRequested, allowCleanupCommands } from './process.ts'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execute, DeslopError } from './process.ts'
 import { optionalGit } from './git.ts'
 
 const NOTES_REF = 'refs/notes/deslop'
-const MAX_NOTE_ATTEMPTS = 16
+const MAX_NOTE_ATTEMPTS = 8
+const NOTE_PREFIX_LENGTH = 2
 
 type NoteInput = {
   cwd: string
   head: string
   marker?: object
-  expectedNote?: string | null
-  expectedRef?: string | null
-  temporary: string
-  run: ({ args }: { args: string[] }) => Promise<string>
+  env: NodeJS.ProcessEnv
 }
 
 export async function writeNote({
   cwd,
   head,
   marker,
-  expectedNote,
-  expectedRef,
 }: {
   cwd: string
   head: string
   marker?: object
-  expectedNote?: string | null
-  expectedRef?: string | null
 }) {
-  const temporary = `refs/notes/deslop-write-${randomUUID()}`
-  const run = async ({ args }: { args: string[] }) => await git({
-    cwd,
-    args,
-    finishOnStop: true,
-  })
+  const directory = mkdtempSync(join(
+    tmpdir(),
+    'deslop-notes-',
+  ))
+  const env = {
+    ...process.env,
+    GIT_INDEX_FILE: join(
+      directory,
+      'index',
+    ),
+  }
+  let retained: boolean
 
   try {
-    await retainNote({
+    retained = await retainNote({
       cwd,
       head,
       marker,
-      expectedNote,
-      expectedRef,
-      temporary,
-      run,
+      env,
     })
   } finally {
-    await cleanupNote({
-      cwd,
-      temporary,
-    })
-  }
-}
-
-async function retainNote({
-  cwd,
-  head,
-  marker,
-  expectedNote,
-  expectedRef,
-  temporary,
-  run,
-}: NoteInput) {
-  let retained = false
-  let attempt = 0
-
-  while (!retained && attempt < MAX_NOTE_ATTEMPTS) {
-    retained = await attemptNote({
-      cwd,
-      head,
-      marker,
-      expectedNote,
-      expectedRef,
-      temporary,
-      run,
-    })
-    attempt++
+    rmSync(
+      directory,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
   }
 
   if (!retained) {
@@ -86,14 +62,33 @@ async function retainNote({
   }
 }
 
+async function retainNote({
+  cwd,
+  head,
+  marker,
+  env,
+}: NoteInput) {
+  let retained = false
+  let attempt = 0
+
+  while (!retained && attempt < MAX_NOTE_ATTEMPTS) {
+    retained = await attemptNote({
+      cwd,
+      head,
+      marker,
+      env,
+    })
+    attempt++
+  }
+
+  return retained
+}
+
 async function attemptNote({
   cwd,
   head,
   marker,
-  expectedNote,
-  expectedRef,
-  temporary,
-  run,
+  env,
 }: NoteInput) {
   const before = await optionalGit({
     cwd,
@@ -103,99 +98,137 @@ async function attemptNote({
       NOTES_REF,
     ],
   })
-
-  if (expectedRef !== undefined && before !== expectedRef) {
-    throw new DeslopError(
-      'PROOF_CHANGED',
-      'proof changed during recovery; retry status --publish',
-    )
-  }
-
-  await run({
-    args: before
-      ? [
-        'update-ref',
-        temporary,
-        before,
-      ]
-      : [
-        'update-ref',
-        '-d',
-        temporary,
-      ],
-  })
-  const existing = await optionalGit({
+  const paths = before ? (await noteGit({
     cwd,
+    env,
     args: [
-      'notes',
-      `--ref=${temporary}`,
-      'show',
-      head,
+      'ls-tree',
+      '-r',
+      '--name-only',
+      '-z',
+      before,
     ],
-  })
-
-  if (expectedNote !== undefined && existing !== expectedNote) {
-    throw new DeslopError(
-      'PROOF_CHANGED',
-      'proof for this commit changed; refusing a stale update',
-    )
-  }
+  })).split('\0') : []
+  const existing = paths.find(path => path.replaceAll(
+    '/',
+    '',
+  ) === head)
 
   if (!marker && !existing) {
     return true
   }
 
-  await run({
-    args: marker
-      ? [
-        'notes',
-        `--ref=${temporary}`,
-        'add',
-        '-f',
-        '-m',
-        JSON.stringify(marker),
-        head,
-      ]
-      : [
-        'notes',
-        `--ref=${temporary}`,
-        'remove',
-        head,
-      ],
-  })
-  const candidate = await run({
+  await noteGit({
+    cwd,
+    env,
     args: [
-      'rev-parse',
-      temporary,
+      'read-tree',
+      before || '--empty',
     ],
+  })
+  const path = existing || `${head.slice(
+    0,
+    NOTE_PREFIX_LENGTH,
+  )}/${head.slice(NOTE_PREFIX_LENGTH)}`
+
+  await updateNoteIndex({
+    cwd,
+    head,
+    marker,
+    env,
+    path,
+  })
+  const tree = await noteGit({
+    cwd,
+    env,
+    args: ['write-tree'],
+  })
+  const candidate = await noteGit({
+    cwd,
+    env,
+    args: [
+      'commit-tree',
+      tree,
+      ...(before ? [
+        '-p',
+        before,
+      ] : []),
+    ],
+    input: marker ? 'deslop: save proof\n' : 'deslop: remove proof\n',
   })
 
   return await installNote({
     cwd,
+    env,
     candidate,
     before,
   })
 }
 
+async function updateNoteIndex({
+  cwd,
+  marker,
+  env,
+  path,
+}: NoteInput & { path: string }) {
+  if (!marker) {
+    await noteGit({
+      cwd,
+      env,
+      args: [
+        'update-index',
+        '--force-remove',
+        '--',
+        path,
+      ],
+    })
+
+    return
+  }
+
+  const blob = await noteGit({
+    cwd,
+    env,
+    args: [
+      'hash-object',
+      '-w',
+      '--stdin',
+    ],
+    input: `${JSON.stringify(marker)}\n`,
+  })
+  await noteGit({
+    cwd,
+    env,
+    args: [
+      'update-index',
+      '--add',
+      '--cacheinfo',
+      `100644,${blob},${path}`,
+    ],
+  })
+}
+
 async function installNote({
   cwd,
+  env,
   candidate,
   before,
 }: {
   cwd: string
+  env: NodeJS.ProcessEnv
   candidate: string
   before: string
 }) {
   try {
-    await git({
+    await noteGit({
       cwd,
+      env,
       args: [
         'update-ref',
         NOTES_REF,
         candidate,
         before || '0'.repeat(candidate.length),
       ],
-      finishOnStop: true,
     })
 
     return true
@@ -212,24 +245,23 @@ function assertContention({ error }: { error: DeslopError }) {
   }
 }
 
-async function cleanupNote({
+async function noteGit({
   cwd,
-  temporary,
+  env,
+  args,
+  input,
 }: {
   cwd: string
-  temporary: string
+  env: NodeJS.ProcessEnv
+  args: string[]
+  input?: string
 }) {
-  if (stopRequested()) {
-    allowCleanupCommands()
-  }
-
-  await git({
+  return await execute({
     cwd,
-    args: [
-      'update-ref',
-      '-d',
-      temporary,
-    ],
+    env,
+    command: 'git',
+    args,
+    input,
     finishOnStop: true,
   })
 }
