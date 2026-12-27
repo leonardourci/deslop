@@ -137,6 +137,10 @@ function schemaMessage({
     return 'Reviewers must map provider names to commands for starting and continuing a review'
   }
 
+  if (field === 'kinds' && parts.length === 1 && error.keyword === 'minItems') {
+    return 'kinds must be nonempty; add at least one kind of change'
+  }
+
   if (field === 'kinds' && parts[KIND_FIELD_INDEX] === 'match' && error.keyword === 'minItems') {
     const kinds = record({ value })?.kinds
     const kind = Array.isArray(kinds) ? record({ value: kinds[Number(parts[1])] }) : undefined
