@@ -40,26 +40,14 @@ const reviewNote = ({
   oldName = '2026-12-21-7-change.md',
   newName = '2026-12-22-7-change.md',
   text = 'What changed\n',
-  unquotedPaths = false,
 }: {
   t: TestContext
   nameless?: string[]
   oldName?: string
   newName?: string
   text?: string
-  unquotedPaths?: boolean
 }) => {
   const f = createScratchRepo({ t: t })
-
-  if (unquotedPaths) {
-    f.git({
-      args: [
-        'config',
-        'core.quotePath',
-        'false',
-      ],
-    })
-  }
 
   if (nameless) {
     f.config.reuseIgnoresNames = nameless
