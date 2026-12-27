@@ -299,3 +299,16 @@ cat local-config.json | deslop config --write --scope machine --expect none
 `none` requires a missing file. An existing file needs its exact SHA-256 hash. A changed file returns `CHANGED` and exit 1 so it can be read again before retrying. Invalid proposals return all validation errors and write nothing. Successful saves use the check command's canonical text, a private temporary file beside the target and an atomic rename; simultaneous deslop saves coordinate on the target. Repository configuration must be changed through normal version control, not this command. Human output names the saved file or explains the refusal; JSON includes `written`, `path`, `text`, `sha256` on success, or `code`/`message` for a conflict.
 
 `ciTimeoutMinutes` sets how long a run waits for GitHub checks, in awake minutes. It defaults to 60 and must be positive. A pending result can be retried later without repeating a reusable review.
+
+Preview setup without writing or running anything:
+
+```sh
+deslop init --json
+deslop init --json --machine --command 'tests=npm test' --check 'Tests'
+```
+
+The JSON answer has `format: 1`, the installed `version`, proposed `config`, `files` with paths/actions/exact text, `conflicts`, validation errors and warnings. Each proposed configuration value has a `because` explanation. Existing configuration is reported as a conflict instead of overwritten. The preview reads local declarations only; it does not prompt, run a reviewer, execute scripts, install packages or call the network.
+
+Without explicit commands it considers check-oriented package scripts, the declared package manager or lockfile, Rust packages/workspaces, pytest configuration, Go modules and check targets in a Makefile. Static workflow job names become check suggestions; dynamic names require a person to supply the resolved name. Ambiguous package managers and malformed declarations produce warnings. If no commands are found, the proposal leaves them empty and asks for explicit input.
+
+The dependency proposal names the same deslop version as the preview and its pinned GitHub release tarball, with a package-manager install command or a global install command when no manager is found. Installation must update the lockfile; the preview never fabricates it. Review the proposal before applying it. Normal `init` uses the same file plan and retains its interactive setup and existing-file guards.
