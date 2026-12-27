@@ -70,7 +70,7 @@ async function main({
 
   if (options.help) {
     console.log(
-      'deslop [run] [--fresh] [--re-review] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--config file | --command name=command [--check name]] [--no-pr-template] [--machine]\ndeslop status [--publish]\ndeslop carry --pr <number>\ndeslop stop\ndeslop skill copy <name>\ndeslop upgrade [--check]\ndeslop shape',
+      'deslop [run] [--fresh] [--re-review] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--config file | --command name=command [--check name]] [--no-pr-template] [--machine]\ndeslop config [--json]\ndeslop config --check [--scope project|person] [--json] < candidate.json\ndeslop status [--publish]\ndeslop carry --pr <number>\ndeslop stop\ndeslop skill copy <name>\ndeslop upgrade [--check]\ndeslop shape',
     )
     console.log(`\n${readFileSync(
       new URL(
@@ -103,6 +103,15 @@ async function main({
   }
 
   const places = await locations({ cwd })
+
+  if (command === 'config') {
+    const { configuration } = await import('./cli/config.ts')
+
+    return await configuration({
+      places,
+      options,
+    })
+  }
 
   if (command === 'upgrade') {
     return await upgrade({

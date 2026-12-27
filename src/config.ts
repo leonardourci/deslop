@@ -1,4 +1,4 @@
-import { configDiagnostics } from './config/diagnostics.ts'
+import { configDiagnostics, pointer } from './config/diagnostics.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -16,6 +16,11 @@ import {
 } from './instructions.ts'
 import { testLayoutRule } from './test-layout.ts'
 
+export type InstructionSource = {
+  scope: 'project' | 'machine' | 'environment'
+  path: string
+  pointer: string
+}
 const MILLISECONDS_PER_MINUTE = 60_000
 const ORIGIN_COMPONENTS = 2
 const REPO_HASH_LENGTH = 8
@@ -391,8 +396,64 @@ export async function loadConfig({
     root: places.root,
     config: readJson({ path: file }),
   })
+
+  return await resolveConfig({
+    places,
+    config,
+    env,
+    source: {
+      scope: file === join(
+        places.root,
+        CONFIG_FILE,
+      ) ? 'project' : 'machine',
+      path: file,
+    },
+  })
+}
+
+export async function resolveConfig({
+  places,
+  config,
+  env = process.env,
+  origins = {},
+  source = {
+    scope: 'project',
+    path: join(
+      places.root,
+      CONFIG_FILE,
+    ),
+  },
+}: {
+  places: Places
+  config: Config
+  env?: NodeJS.ProcessEnv
+  origins?: Record<string, InstructionSource>
+  source?: Pick<InstructionSource, 'scope' | 'path'>
+}) {
+  const tracked = await repoSkills({ root: places.root })
+  Object.entries(tracked).forEach(([
+    name,
+    path,
+  ]) => {
+    origins[name] = {
+      scope: 'project',
+      path,
+      pointer: '',
+    }
+  })
+  Object.keys(config.instructions || {}).forEach(name => {
+    origins[canonicalSkill({ name })] = {
+      ...source,
+      pointer: pointer({
+        parts: [
+          'instructions',
+          name,
+        ],
+      }),
+    }
+  })
   config.instructions = {
-    ...(await repoSkills({ root: places.root })),
+    ...tracked,
     ...instructionPaths({
       root: places.root,
       instructions: config.instructions,
@@ -404,30 +465,41 @@ export async function loadConfig({
   )
 
   if (existsSync(localSkills) && statSync(localSkills).isDirectory()) {
+    const local = instructionPaths({
+      root: localSkills,
+      instructions: Object.fromEntries(
+        readdirSync(localSkills)
+          .filter(name => {
+            const file = join(
+              localSkills,
+              name,
+              'SKILL.md',
+            )
+
+            return existsSync(file) && statSync(file).isFile()
+          })
+          .map(name => [
+            name,
+            join(
+              name,
+              'SKILL.md',
+            ),
+          ]),
+      ),
+    })
+    Object.entries(local).forEach(([
+      name,
+      path,
+    ]) => {
+      origins[name] = {
+        scope: 'machine',
+        path: String(path),
+        pointer: '',
+      }
+    })
     config.instructions = {
       ...config.instructions,
-      ...instructionPaths({
-        root: localSkills,
-        instructions: Object.fromEntries(
-          readdirSync(localSkills)
-            .filter(name => {
-              const file = join(
-                localSkills,
-                name,
-                'SKILL.md',
-              )
-
-              return existsSync(file) && statSync(file).isFile()
-            })
-            .map(name => [
-              name,
-              join(
-                name,
-                'SKILL.md',
-              ),
-            ]),
-        ),
-      }),
+      ...local,
     }
   }
 
@@ -438,6 +510,13 @@ export async function loadConfig({
     validateInstructions({
       instructions,
       root,
+    })
+    Object.keys(instructions).forEach(name => {
+      origins[canonicalSkill({ name })] = {
+        scope: 'environment',
+        path: localFile,
+        pointer: pointer({ parts: [name] }),
+      }
     })
     config.instructions = {
       ...config.instructions,
