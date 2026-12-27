@@ -48,7 +48,7 @@ function pushedRepo({
   f.push()
   fastForwardCiWaits({
     f,
-    speed: 1,
+    speed: 10,
     asleepMs,
   })
   f.save({
