@@ -1,3 +1,4 @@
+import { writeConfiguration } from '../config/write.ts'
 import { readFileSync } from 'node:fs'
 import { DeslopError } from '../process.ts'
 import { installedVersion } from '../upgrade/release.ts'
@@ -107,6 +108,70 @@ function printCheck({
   console.log(checked.valid ? `Valid ${scope} configuration\n${checked.text}` : lines.join('\n'))
 }
 
+function writeMessage({ result }: { result: Awaited<ReturnType<typeof writeConfiguration>> }) {
+  if (result.written) {
+    return `Saved ${result.path}`
+  }
+
+  if ('message' in result) {
+    return result.message
+  }
+
+  return result.errors.map(error => `${error.path || '/'}: ${error.message}`).join('\n')
+}
+
+async function printWrite({
+  places,
+  options,
+}: {
+  places: Places
+  options: CliOptions
+}) {
+  if ((options.scope !== 'machine' && options.scope !== 'person') || !options.expect || options.checkConfig) {
+    throw new DeslopError(
+      'USAGE',
+      'Use --write --scope machine or person with --expect; --check is separate',
+    )
+  }
+
+  if (process.stdin.isTTY) {
+    throw new DeslopError(
+      'USAGE',
+      'Pipe a JSON document to deslop config --write',
+    )
+  }
+
+  const result = await writeConfiguration({
+    places,
+    scope: options.scope,
+    expect: options.expect,
+    text: readFileSync(
+      0,
+      'utf8',
+    ),
+  })
+  const output = {
+    format: 1,
+    version: installedVersion(),
+    scope: options.scope,
+    ...result,
+  }
+
+  if (!result.written) {
+    process.exitCode = 1
+  }
+
+  if (options.json) {
+    console.log(JSON.stringify(
+      output,
+      null,
+      JSON_INDENT,
+    ))
+  } else {
+    console.log(writeMessage({ result }))
+  }
+}
+
 export async function configuration({
   places,
   options,
@@ -114,6 +179,20 @@ export async function configuration({
   places: Places
   options: CliOptions
 }) {
+  if (options.write) {
+    return await printWrite({
+      places,
+      options,
+    })
+  }
+
+  if (options.expect) {
+    throw new DeslopError(
+      'USAGE',
+      '--expect needs --write',
+    )
+  }
+
   const { scope = 'project' } = options
 
   if (scope !== 'project' && scope !== 'person') {

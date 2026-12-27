@@ -297,3 +297,63 @@ for (const {
     },
   )
 }
+
+test('a configured CI wait limit expires queued checks and a later run can recover', t => {
+  const f = pushedRepo({
+    t,
+    state: {
+      checks: [queued],
+      checksLater: [{
+        minute: REPLACED_AFTER_MINUTES,
+        checks: [
+          success({
+            id: 1,
+            name: 'Scope',
+          }),
+          success({
+            id: 2,
+            name: 'Tests',
+          }),
+        ],
+      }],
+    },
+  })
+  f.config.ciTimeoutMinutes = 1
+  f.configure()
+  f.commit()
+  f.git({
+    args: [
+      'push',
+      'origin',
+      'HEAD',
+    ],
+  })
+  failed({
+    result: run({ f }),
+    code: 'CI_PENDING',
+  })
+  assert.equal(
+    f.load().calls.length,
+    1,
+  )
+  f.save({
+    value: {
+      ...f.load(),
+      checks: [
+        success({
+          id: 1,
+          name: 'Scope',
+        }),
+        success({
+          id: 2,
+          name: 'Tests',
+        }),
+      ],
+    },
+  })
+  passed({ result: run({ f }) })
+  assert.equal(
+    f.load().calls.length,
+    1,
+  )
+})

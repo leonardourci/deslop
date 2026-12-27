@@ -3,6 +3,8 @@ import { DeslopError } from '../process.ts'
 import type { RunOptions } from '../types.ts'
 
 export type CliOptions = RunOptions & {
+  write?: boolean
+  expect?: string
   json?: boolean
   checkConfig?: boolean
   scope?: string
@@ -19,6 +21,7 @@ export type CliOptions = RunOptions & {
 }
 const OPTION_PREFIX_LENGTH = 2
 const booleans = [
+  'write',
   'json',
   'local',
   'detach',
@@ -31,6 +34,7 @@ const booleans = [
   'machine',
 ]
 const values = [
+  'expect',
   'scope',
   'base',
   'intent',
@@ -55,6 +59,8 @@ const runOptions = [
 ]
 const allowed = {
   config: [
+    'write',
+    'expect',
     'json',
     'checkConfig',
     'scope',

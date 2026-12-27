@@ -156,6 +156,13 @@ export const projectSchema: Schema = {
       description: 'Model and effort per provider; your own preferences take precedence.',
       'x-deslop-group': 'reviewer',
     },
+    ciTimeoutMinutes: {
+      ...minutes,
+      default: 60,
+      title: 'GitHub checks time limit',
+      description: 'How long to wait for GitHub checks to finish. Time while the computer sleeps does not count.',
+      'x-deslop-group': 'limits',
+    },
     agentTimeoutMinutes: {
       ...minutes,
       default: 45,
