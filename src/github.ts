@@ -393,7 +393,7 @@ export function checkStates({
   ;[...runs].sort((
     a,
     b,
-  ) => b.id - a.id).forEach(run => {
+  ) => Number(a.conclusion === 'cancelled') - Number(b.conclusion === 'cancelled') || b.id - a.id).forEach(run => {
     if (latest.has(`run:${run.name}`)) {
       return
     }

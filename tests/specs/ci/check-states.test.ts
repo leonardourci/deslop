@@ -189,3 +189,58 @@ for (const persistent of [
     },
   )
 }
+
+for (const conclusion of [
+  'success',
+  'failure',
+]) {
+  test(`a newer cancelled duplicate does not hide a ${conclusion} on the same commit`, t => {
+    const f = pushedRepo({ t })
+    f.save({
+      value: {
+        ...f.load(),
+        checks: [
+          {
+            ...success,
+            conclusion: conclusion === 'success' ? 'failure' : 'success',
+          },
+          {
+            ...success,
+            id: 2,
+            conclusion,
+          },
+          {
+            id: 3,
+            name: 'Tests',
+            status: 'completed',
+            conclusion: 'cancelled',
+          },
+        ],
+      },
+    })
+    const result = f.call({
+      args: [
+        'run',
+        '--reviewer',
+        'fixture',
+      ],
+    })
+    assert.equal(
+      result.status,
+      conclusion === 'success' ? 0 : 1,
+      result.stdout + result.stderr,
+    )
+    assert.match(
+      ciLog({ f }),
+      new RegExp(`Tests: ${conclusion}`),
+    )
+    assert.equal(
+      f.runs()[0].checks[0].pending,
+      undefined,
+    )
+    assert.equal(
+      f.runs()[0].checks[0].ok,
+      conclusion === 'success',
+    )
+  })
+}
