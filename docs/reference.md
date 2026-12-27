@@ -269,3 +269,23 @@ The `packageManager` field takes precedence and must specify npm or pnpm. Withou
 The oldest supported starting version is **0.3.0**. Older versions are refused before installation. After the dependency changes, the newly installed release runs every migration in `(starting version, target version]`, sorted by version, and prints what each changed. No commit is made: review the dependency, lockfile and migration changes together. If a migration fails, correct the cause and use the retry command printed in the error; the installed dependency may already have changed.
 
 The registry is `src/upgrade/migrations.ts` and currently has no migrations. For a release that needs one, add a small version-named script alongside it and register `{ version, run }`. `run({ root })` edits the consuming repository and returns a list of changes to print, or an empty list when already applied. Each migration must be idempotent so retrying after partial success is safe. The target release owns the complete history back to the oldest supported version; changing that support floor requires updating its refusal message and this documentation.
+
+
+## Inspect and check configuration
+
+Run `deslop config` inside a Git checkout to see the active file, inherited values and their sources. It works before setup, on the default branch and with uncommitted changes. It does not run the reviewer, commands or GitHub requests.
+
+```sh
+deslop config
+deslop config --json
+cat candidate.json | deslop config --check
+cat preferences.json | deslop config --check --scope person --json
+```
+
+JSON inspection has `format: 1` and the installed `version`. `files` describes the project config, machine-project fallback and personal settings, including the exact text and its SHA-256. A machine-project config hidden by the repository config names it in `hiddenBy`. `state` describes the effective configuration; inspection itself exits 0 for missing or invalid files so an editor can still show `schemas`, raw text and errors. Invalid effective settings are null. Errors carry `file`, JSON-pointer `path`, message and text line/column when available. A missing file has `exists: false` and a null hash.
+
+`effective` includes defaults and personal overrides. `sources` is keyed by JSON pointer; each entry names its scope, file path and pointer into that file when applicable. Personal preferences live in `~/.deslop/settings.json` and affect every repository. Without a personal reviewer choice, deslop reports detection from the calling agent instead of pretending that a provider was selected. It does not probe installed reviewers or choose a model on their behalf.
+
+`schemas.project` and `schemas.person` provide titles, descriptions, groups, defaults, enums and numeric constraints. `choices` supplies current command names, skill names and static check names from `.github/workflows`. Check names can also be typed, since apps and workflow matrices can supply other names. File readers execute no discovery commands or network requests.
+
+The check command reads a complete document from stdin, using project rules by default or personal-preference rules with `--scope person`. It returns `valid`, canonical `text` and all independent `errors`, and exits 1 on invalid input. JSON pointers escape `~` and `/`; errors include the input line and column. Valid JSON is formatted with two spaces and one final newline, preserving values without filling inherited defaults. A failed check writes nothing, and a successful check also writes nothing. Use the checked text for the repository's normal review process; changing personal settings affects all projects.
