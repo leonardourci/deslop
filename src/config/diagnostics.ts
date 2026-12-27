@@ -163,6 +163,10 @@ function schemaMessage({
   return `${path || 'Configuration'} ${error.message}`
 }
 
+export function reviewCheck({ name }: { name: string }) {
+  return name === 'deslop' || /^coderabbit(?:ai)?$/i.test(name)
+}
+
 function contextualErrors({
   value,
   root,
@@ -305,7 +309,7 @@ function contextualErrors({
         name,
         position,
       ) => {
-        if (typeof name === 'string' && (name === 'deslop' || /^coderabbit(?:ai)?$/i.test(name))) {
+        if (typeof name === 'string' && reviewCheck({ name })) {
           add({
             parts: [
               'kinds',

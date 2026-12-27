@@ -85,6 +85,7 @@ export function configurationChoices({
     'workflows',
   )
   const checks = new Set<string>()
+  const checkSources: Record<string, string[]> = Object.create(null)
   const warnings: string[] = []
 
   if (!existsSync(directory) || !lstatSync(directory).isDirectory()) {
@@ -93,6 +94,7 @@ export function configurationChoices({
       instructions,
       reviewers,
       checks: [],
+      checkSources,
       warnings,
     }
   }
@@ -106,7 +108,10 @@ export function configurationChoices({
       )
 
       const found = workflowChecks({ file })
-      found.checks.forEach(name => checks.add(name))
+      found.checks.forEach(name => {
+        checks.add(name)
+        ;(checkSources[name] ||= []).push(file)
+      })
       warnings.push(...found.warnings)
     })
 
@@ -115,6 +120,7 @@ export function configurationChoices({
     instructions,
     reviewers,
     checks: [...checks],
+    checkSources,
     warnings,
   }
 }
