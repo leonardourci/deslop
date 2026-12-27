@@ -3,6 +3,9 @@ import { DeslopError } from '../process.ts'
 import type { RunOptions } from '../types.ts'
 
 export type CliOptions = RunOptions & {
+  json?: boolean
+  checkConfig?: boolean
+  scope?: string
   upgradeCheck?: boolean
   publish?: boolean
   help?: boolean
@@ -16,6 +19,7 @@ export type CliOptions = RunOptions & {
 }
 const OPTION_PREFIX_LENGTH = 2
 const booleans = [
+  'json',
   'local',
   'detach',
   'fresh',
@@ -27,6 +31,7 @@ const booleans = [
   'machine',
 ]
 const values = [
+  'scope',
   'base',
   'intent',
   'reviewer',
@@ -49,6 +54,11 @@ const runOptions = [
   'agentTimeoutMinutes',
 ]
 const allowed = {
+  config: [
+    'json',
+    'checkConfig',
+    'scope',
+  ],
   run: [
     ...runOptions,
     'fresh',
@@ -114,6 +124,12 @@ function consumeOption({
   positionals: string[]
 }) {
   const flag = args.shift()
+
+  if (command === 'config' && flag === '--check') {
+    options.checkConfig = true
+
+    return
+  }
 
   if (command === 'upgrade' && flag === '--check' && !options.upgradeCheck) {
     options.upgradeCheck = true
