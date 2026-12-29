@@ -201,6 +201,12 @@ export const projectSchema: Schema = {
       description: 'Put the mark on GitHub after the commands on this computer pass. Checks marked as needed for the mark must still be green.',
       'x-deslop-group': 'github',
     },
+    lintConfig: {
+      ...text,
+      title: 'Deslop lint configuration',
+      description: 'ESLint config for an additional changed-files pass with automatic fixes, even when project commands or CI already lint.',
+      'x-deslop-group': 'more',
+    },
     fallbackLint: {
       type: 'boolean',
       default: true,

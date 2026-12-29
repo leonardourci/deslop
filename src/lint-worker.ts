@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { ESLint } from 'eslint'
 import { FlatCompat } from '@eslint/eslintrc'
 import js from '@eslint/js'
+import { regularFile } from './scope.ts'
 import { createConfig } from '../mops/index.ts'
 import type { MopSettings } from '../mops/types.ts'
 
@@ -158,24 +159,52 @@ function lintOptions({
   }
 }
 
-async function main() {
-  let input = ''
-  process.stdin.setEncoding('utf8')
-
-  for await (const chunk of process.stdin) {
-    input += chunk
+export async function lintFiles({
+  cwd,
+  files,
+  settings,
+  lintConfig,
+  fix = false,
+  fixOnly = false,
+  patterns,
+}: {
+  cwd: string
+  lintConfig?: string
+  fix?: boolean
+  fixOnly?: boolean
+  files: string[]
+  patterns?: string[]
+  settings: MopSettings
+}) {
+  if (lintConfig) {
+    process.env.DESLOP_LINT_SETTINGS = JSON.stringify(settings)
   }
 
-  const {
-    cwd,
-    files,
-    settings,
-  }: {
-    cwd: string
-    files: string[]
-    settings: MopSettings
-  } = JSON.parse(input)
   const groups = new Map<string, Group>()
+
+  if (fixOnly || patterns) {
+    const eslint = new ESLint({
+      cwd,
+      overrideConfigFile: resolve(
+        cwd,
+        lintConfig,
+      ),
+      fix: fixOnly || fix,
+    })
+    const results = (await eslint.lintFiles(patterns ?? ['.'])).filter(result => regularFile({
+      cwd,
+      path: result.filePath,
+    }))
+    await ESLint.outputFixes(results)
+
+    await report({
+      results,
+      fixOnly,
+    })
+
+    return
+  }
+
   files.forEach(file => groupFile({
     cwd,
     file,
@@ -187,13 +216,42 @@ async function main() {
     config,
     files: scope,
   } of groups.values()) {
-    const eslint = new ESLint(lintOptions({
-      cwd,
-      config,
-      settings,
-    }))
+    const eslint = new ESLint({
+      ...(lintConfig ? {
+        cwd,
+        overrideConfigFile: resolve(
+          cwd,
+          lintConfig,
+        ),
+      } : lintOptions({
+        cwd,
+        config,
+        settings,
+      })),
+      fix,
+    })
     // KEEP: Existing paths are resolved before glob patterns, including names with glob characters.
     results.push(...await eslint.lintFiles(scope))
+  }
+
+  if (fix) {
+    await ESLint.outputFixes(results)
+  }
+
+  await report({ results })
+}
+
+async function report({
+  results,
+  fixOnly = false,
+}: {
+  results: ESLint.LintResult[]
+  fixOnly?: boolean
+}) {
+  if (fixOnly) {
+    process.stdout.write(`lint: fixed ${results.filter(result => result.output !== undefined).length} files; remaining diagnostics are checked only on changed files during review\n`)
+
+    return
   }
 
   const formatter = await new ESLint({ overrideConfigFile: true }).loadFormatter('stylish')
@@ -203,5 +261,3 @@ async function main() {
     process.exitCode = 1
   }
 }
-
-await main()
