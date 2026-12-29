@@ -64,7 +64,7 @@ export function failureDetails({
   }))
 }
 
-async function commandCheck({
+export async function commandCheck({
   args,
   input,
   cwd,
@@ -73,6 +73,7 @@ async function commandCheck({
   file,
   timeoutMinutes = DEFAULT_COMMAND_TIMEOUT_MINUTES,
   configurable = true,
+  lintScope,
 }: {
   cwd: string
   name: string
@@ -80,6 +81,7 @@ async function commandCheck({
   file: string
   timeoutMinutes?: number
   configurable?: boolean
+  lintScope?: Iterable<string>
   args?: string[]
   input?: string
 }) {
@@ -134,11 +136,14 @@ async function commandCheck({
         ...invocation.args,
       ] : invocation.args,
       input,
-      env: wrapper ? {
+      env: {
         ...process.env,
-        DESLOP_CHECK_START: timeoutStart,
-        DESLOP_CHECK_LIMIT_SECONDS: String(Math.ceil(timeoutMs / MILLISECONDS_PER_SECOND)),
-      } : process.env,
+        ...(lintScope ? { DESLOP_LINT_SCOPE: JSON.stringify([...lintScope]) } : {}),
+        ...(wrapper ? {
+          DESLOP_CHECK_START: timeoutStart,
+          DESLOP_CHECK_LIMIT_SECONDS: String(Math.ceil(timeoutMs / MILLISECONDS_PER_SECOND)),
+        } : {}),
+      },
       timeoutMs,
       timeoutStart,
       log,
@@ -271,6 +276,7 @@ async function runLocalChecks({
       cwd,
       name,
       command,
+      lintScope: config.lintConfig ? paths : undefined,
       timeoutMinutes: Object.hasOwn(
         config.commandTimeoutMinutes || {},
         name,

@@ -15,12 +15,16 @@ export type CliOptions = RunOptions & {
   config?: string
   command?: string[]
   check?: string[]
+  fix?: boolean
+  lint?: boolean
+  noLint?: boolean
   noPrTemplate?: boolean
   machine?: boolean
   pr?: string
 }
 const OPTION_PREFIX_LENGTH = 2
 const booleans = [
+  'fix',
   'write',
   'json',
   'local',
@@ -30,6 +34,8 @@ const booleans = [
   'publish',
   'help',
   'version',
+  'lint',
+  'no-lint',
   'no-pr-template',
   'machine',
 ]
@@ -58,6 +64,10 @@ const runOptions = [
   'agentTimeoutMinutes',
 ]
 const allowed = {
+  lint: [
+    'config',
+    'fix',
+  ],
   config: [
     'write',
     'expect',
@@ -77,6 +87,8 @@ const allowed = {
     'config',
     'command',
     'check',
+    'lint',
+    'noLint',
     'noPrTemplate',
     'machine',
   ],
@@ -230,10 +242,17 @@ export function validateOptions({
     })
   }
 
+  if (options.lint && options.noLint) {
+    throw new DeslopError(
+      'USAGE',
+      'Choose --lint or --no-lint, not both.',
+    )
+  }
+
   if (command === 'clean') {
     requireCleanPaths({ positionals })
     options.paths = positionals
-  } else if (positionals.length && command !== 'skill') {
+  } else if (positionals.length && command !== 'skill' && command !== 'lint') {
     throw new DeslopError(
       'USAGE',
       `Unexpected argument: ${positionals[0]}`,

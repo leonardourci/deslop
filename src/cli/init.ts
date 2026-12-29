@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CONFIG_FILE } from '../config.ts'
-import { DeslopError } from '../process.ts'
+import { DeslopError, git } from '../process.ts'
 
-import { initAnswers } from '../prompt.ts'
+import { initAnswers, lintAnswer } from '../prompt.ts'
 import { DEFAULT_SKILLS, canonicalSkill } from '../instructions.ts'
 import type { Places } from '../types.ts'
 import type { CliOptions } from './options.ts'
@@ -53,14 +53,39 @@ export async function init({
     })
   }
 
+  const lintAvailable = existsSync(join(
+    places.root,
+    'package.json',
+  ))
+  const clean = !(await git({
+    cwd: places.root,
+    args: [
+      'status',
+      '--porcelain',
+    ],
+  })).trim()
+
   if (!options.config && !options.command) {
     requireInitTerminal()
 
-    const answers = await initAnswers(options)
+    const answers = await initAnswers({
+      ...options,
+      lintAvailable,
+    })
     Object.assign(
       options,
       answers,
     )
+  }
+
+  if ([
+    process.stdin.isTTY,
+    lintAvailable,
+    !options.machine,
+    options.lint === undefined,
+    !options.noLint,
+  ].every(Boolean)) {
+    options.lint = await lintAnswer()
   }
 
   const plan = planInitialization({
@@ -87,6 +112,18 @@ export async function init({
     file,
     exclusive: index === 0,
   }))
+
+  if (plan.lint) {
+    const { applyLint } = await import('../init/apply-lint.ts')
+    const message = await applyLint({
+      places,
+      lint: plan.lint,
+      config: plan.config,
+      clean,
+    })
+    console.log(message)
+  }
+
   console.log(`next: ${plan.next}`)
 
   if (!plan.config.kinds.some(kind => kind.checks.length)) {

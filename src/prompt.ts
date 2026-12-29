@@ -1,6 +1,8 @@
 import { createInterface } from 'node:readline/promises'
 import { DeslopError } from './process.ts'
 
+const LINT_QUESTION = 'Add Deslop lint rules, scripts and pinned dependencies, and fix old code? (Y/n):'
+
 function nonemptyAnswer({
   answer,
   flag,
@@ -65,12 +67,18 @@ export async function initAnswers({
   check: suppliedChecks,
   machine: suppliedMachine,
   noPrTemplate: skipTemplate,
+  lint: suppliedLint,
+  noLint,
+  lintAvailable = false,
 }: {
   input?: NodeJS.ReadableStream
   output?: NodeJS.WritableStream
   check?: string[]
   machine?: boolean
   noPrTemplate?: boolean
+  lint?: boolean
+  noLint?: boolean
+  lintAvailable?: boolean
 }) {
   const terminal = createInterface({
     input,
@@ -114,12 +122,28 @@ export async function initAnswers({
     const machine = suppliedMachine ?? /^m/i.test(await ask({ question: 'Share the config in the repo, or keep it on this machine? (repo/machine) [repo]:' }))
     const noPrTemplate = skipTemplate || machine || /^n/i.test(await ask({ question: 'Add the PR template? (Y/n):' }))
 
+    const lint = suppliedLint ?? (noLint || machine || !lintAvailable ? false : !/^n/i.test(await ask({ question: LINT_QUESTION })))
+
     return {
+      lint,
       command,
       check,
       machine,
       noPrTemplate,
     }
+  } finally {
+    terminal.close()
+  }
+}
+
+export async function lintAnswer() {
+  const terminal = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  })
+
+  try {
+    return !/^n/i.test(await terminal.question(`${LINT_QUESTION} `))
   } finally {
     terminal.close()
   }

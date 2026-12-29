@@ -10,6 +10,7 @@ export type Proposal = {
   because: string
 }
 type Discovery = {
+  manifest?: Record<string, unknown>
   commands: Record<string, string>
   checks: string[]
   proposals: Proposal[]
@@ -278,6 +279,7 @@ export function discoverSetup({ root }: { root: string }): Discovery {
   })
   const found: Discovery = {
     manager,
+    manifest,
     commands: {},
     checks: choices.checks.filter(name => !reviewCheck({ name })),
     proposals: [],

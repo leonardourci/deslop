@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { regularFile } from './scope.ts'
 import type { Config, Selection } from './types.ts'
@@ -24,7 +26,7 @@ export function lintInvocation({
     ...selection.commands.map(name => config.commands[name]),
   ].some(name => lintName.test(name))
 
-  if (wired) {
+  if (wired && !config.lintConfig) {
     return null
   }
 
@@ -42,21 +44,42 @@ export function lintInvocation({
   }
 
   return {
-    command: process.execPath,
-    args: [fileURLToPath(new URL(
-      '../bin/lint-worker.js',
-      import.meta.url,
-    ))],
+    ...lintProcess({ cwd }),
     input: JSON.stringify({
       cwd,
       files,
-      settings: {
-        mops: config.mops,
-        facts: config.facts,
-        maxLines: config.maxLines,
-        comments: config.comments,
-        logging: config.logging,
-      },
+      lintConfig: config.lintConfig,
+      fix: Boolean(config.lintConfig),
+      settings: lintSettings({ config }),
     }),
+  }
+}
+
+export function lintSettings({ config }: { config: Config }) {
+  return {
+    mops: config.mops,
+    facts: config.facts,
+    maxLines: config.maxLines,
+    comments: config.comments,
+    logging: config.logging,
+  }
+}
+
+export function lintProcess({ cwd }: { cwd: string }) {
+  const worker = fileURLToPath(new URL(
+    '../bin/lint-worker.js',
+    import.meta.url,
+  ))
+  const pnp = existsSync(join(
+    cwd,
+    '.pnp.cjs',
+  ))
+
+  return {
+    command: pnp ? 'yarn' : process.execPath,
+    args: pnp ? [
+      'node',
+      worker,
+    ] : [worker],
   }
 }

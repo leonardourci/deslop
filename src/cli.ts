@@ -70,7 +70,7 @@ async function main({
 
   if (options.help) {
     console.log(
-      'deslop [run] [--fresh] [--re-review] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--json] [--config file | --command name=command [--check name]] [--no-pr-template] [--machine]\ndeslop config [--json]\ndeslop config --check [--scope project|person] [--json] < candidate.json\ndeslop config --write --scope machine|person --expect hash|none [--json] < candidate.json\ndeslop status [--publish]\ndeslop carry --pr <number>\ndeslop stop\ndeslop skill copy <name>\ndeslop upgrade [--check]\ndeslop shape',
+      'deslop [run] [--fresh] [--re-review] [--detach] [--local] [--base ref] [--intent file] [--reviewer provider] [--reviewer-model name] [--reviewer-effort effort] [--agent-timeout minutes]\ndeslop clean <path>... [run options]\ndeslop answer [run options]\ndeslop init [--json] [--config file | --command name=command [--check name]] [--no-pr-template] [--machine] [--lint | --no-lint]\ndeslop lint [--config file] [--fix] [path...]\ndeslop config [--json]\ndeslop config --check [--scope project|person] [--json] < candidate.json\ndeslop config --write --scope machine|person --expect hash|none [--json] < candidate.json\ndeslop status [--publish]\ndeslop carry --pr <number>\ndeslop stop\ndeslop skill copy <name>\ndeslop upgrade [--check]\ndeslop shape',
     )
     console.log(`\n${readFileSync(
       new URL(
@@ -103,6 +103,25 @@ async function main({
   }
 
   const places = await locations({ cwd })
+
+  if (command === 'lint') {
+    const { lint } = await import('./cli/lint.ts')
+
+    return await lint({
+      places,
+      options: {
+        ...options,
+        config: options.config ? resolve(
+          cwd,
+          options.config,
+        ) : undefined,
+      },
+      paths: positionals.map(path => resolve(
+        cwd,
+        path,
+      )),
+    })
+  }
 
   if (command === 'config') {
     const { configuration } = await import('./cli/config.ts')

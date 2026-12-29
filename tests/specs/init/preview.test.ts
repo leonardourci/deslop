@@ -70,6 +70,7 @@ test('setup preview discovers declared commands and checks without writing or ru
     args: [
       'init',
       '--json',
+      '--no-lint',
     ],
   })
   passed({ result })
@@ -145,6 +146,7 @@ test('a preview reports absent commands and existing-file conflicts and accepts 
     args: [
       'init',
       '--json',
+      '--no-lint',
     ],
   })
   passed({ result: conflict })
@@ -157,6 +159,7 @@ test('a preview reports absent commands and existing-file conflicts and accepts 
     args: [
       'init',
       '--json',
+      '--no-lint',
     ],
   })
   passed({ result: empty })
@@ -170,6 +173,7 @@ test('a preview reports absent commands and existing-file conflicts and accepts 
     args: [
       'init',
       '--json',
+      '--no-lint',
       '--machine',
       '--command',
       'tests=npm test',
@@ -233,6 +237,7 @@ test('setup discovery reads language declarations and rejects ambiguous package 
     args: [
       'init',
       '--json',
+      '--no-lint',
     ],
   })
   passed({ result })
@@ -288,6 +293,7 @@ test('setup discovery reads language declarations and rejects ambiguous package 
     args: [
       'init',
       '--json',
+      '--no-lint',
     ],
   })
   passed({ result: uncertain })
@@ -318,6 +324,7 @@ test('setup discovery reads language declarations and rejects ambiguous package 
       args: [
         'init',
         '--json',
+        '--no-lint',
       ],
     })
     passed({ result: invalidGo })
@@ -360,6 +367,7 @@ test('explicit checks replace discovered explanations and workflow names are ord
     args: [
       'init',
       '--json',
+      '--no-lint',
       '--check',
       'Explicit tests',
     ],
@@ -382,6 +390,7 @@ test('explicit checks replace discovered explanations and workflow names are ord
     args: [
       'init',
       '--json',
+      '--no-lint',
     ],
   })
   passed({ result: names })
@@ -501,6 +510,7 @@ test('unreadable build declarations are warnings instead of aborting setup previ
     args: [
       'init',
       '--json',
+      '--no-lint',
     ],
   })
   passed({ result })

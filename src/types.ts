@@ -29,6 +29,7 @@ export type Config = MopSettings & {
   agentTimeoutMinutes?: number
   reviewers?: Record<string, Provider>
   publishLocal?: boolean
+  lintConfig?: string
   fallbackLint?: boolean
   tryNotes?: string
   tryPaths?: string[]
