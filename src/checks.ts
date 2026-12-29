@@ -140,7 +140,6 @@ export async function commandCheck({
         ...process.env,
         ...(lintScope ? { DESLOP_LINT_SCOPE: JSON.stringify([...lintScope]) } : {}),
         ...(wrapper ? {
-          ...process.env,
           DESLOP_CHECK_START: timeoutStart,
           DESLOP_CHECK_LIMIT_SECONDS: String(Math.ceil(timeoutMs / MILLISECONDS_PER_SECOND)),
         } : {}),

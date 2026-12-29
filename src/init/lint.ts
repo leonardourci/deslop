@@ -1,6 +1,7 @@
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DeslopError } from '../process.ts'
+import { installedVersion } from '../upgrade/release.ts'
 import type { CliOptions } from '../cli/options.ts'
 
 const INDENT = 2
@@ -103,34 +104,21 @@ export function planLint({
     )
   }
 
-  const shipped = JSON.parse(readFileSync(
-    new URL(
-      '../../package.json',
-      import.meta.url,
-    ),
-    'utf8',
-  ))
-  const source = `https://github.com/leonardourci/deslop/releases/download/v${shipped.version}/deslop.tgz`
+  const source = `https://github.com/leonardourci/deslop/releases/download/v${installedVersion()}/deslop.tgz`
   const dependencies = {
     deslop: source,
   }
-
-  for (const [
-    name,
-    version,
-  ] of Object.entries(dependencies)) {
-    const section = ([
-      'dependencies',
-      'optionalDependencies',
-      'devDependencies',
-    ] as const).find(key => Object.hasOwn(
-      manifest[key] ?? {},
-      name,
-    )) ?? 'devDependencies'
-    manifest[section] = {
-      ...manifest[section],
-      [name]: version,
-    }
+  const section = ([
+    'dependencies',
+    'optionalDependencies',
+    'devDependencies',
+  ] as const).find(key => Object.hasOwn(
+    manifest[key] ?? {},
+    'deslop',
+  )) ?? 'devDependencies'
+  manifest[section] = {
+    ...manifest[section],
+    deslop: source,
   }
 
   manifest.scripts = {
