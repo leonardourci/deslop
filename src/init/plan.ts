@@ -8,6 +8,7 @@ import { DeslopError } from '../process.ts'
 import type { Config, Places } from '../types.ts'
 import type { CliOptions } from '../cli/options.ts'
 import { prTemplates, mergePrSections } from '../cli/templates.ts'
+import { planLint } from './lint.ts'
 import { discoverSetup } from './discover.ts'
 import type { Proposal } from './discover.ts'
 
@@ -106,6 +107,12 @@ export function planInitialization({
   options: CliOptions
 }) {
   const found = discoverSetup({ root: places.root })
+  const lint = planLint({
+    root: places.root,
+    options,
+    manager: found.manager,
+    manifest: found.manifest,
+  })
   const explicit = options.command !== undefined
   const commands = explicit ? Object.fromEntries(
     options.command.map(value => commandOption({ value })),
@@ -129,6 +136,11 @@ export function planInitialization({
     ],
     checkFixAttempts: DEFAULT_CHECK_FIX_ATTEMPTS,
   }
+
+  if (lint) {
+    config.lintConfig = lint.config
+  }
+
   const proposals: Proposal[] = explicit ? Object.entries(commands).map(([
     name,
     value,
@@ -169,6 +181,7 @@ export function planInitialization({
       INDENT,
     )}\n`,
   })]
+  lint?.files.forEach(file => files.push(plannedFile(file)))
   const templates = options.machine || options.noPrTemplate
     ? []
     : prTemplates({ root: places.root })
@@ -220,6 +233,7 @@ export function planInitialization({
       ...found.warnings,
       'No check commands were found. Add commands explicitly before using this configuration.',
     ],
+    lint,
     dependency: {
       name: 'deslop',
       version,
