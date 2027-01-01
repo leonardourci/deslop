@@ -145,7 +145,7 @@ test(
 fs.readdirSync=(...args)=>{try{return list(...args)}catch(error){if(String(args[0]).endsWith('deslop.lock'))fs.writeFileSync(args[0],'4242');throw error}};
 require('node:module').syncBuiltinESMExports();`,
     )
-    f.env.NODE_OPTIONS = `--require=${preload}`
+    f.env.NODE_OPTIONS = `${f.env.NODE_OPTIONS || ''} --require=${preload}`
     failed({
       result: f.call({
         args: [

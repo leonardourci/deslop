@@ -98,7 +98,7 @@ performance.now = () => {
 }
 `,
       )
-      f.env.NODE_OPTIONS = `--require=${preload}`
+      f.env.NODE_OPTIONS = `${f.env.NODE_OPTIONS || ''} --require=${preload}`
       const result = f.call({
         args: [
           'run',
