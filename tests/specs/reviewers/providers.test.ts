@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
-import { ASLEEP_MS, LIMIT_SHORTER_THAN_SLEEP_MINUTES, nameDeslopProcess } from '../../helpers/put-computer-to-sleep.ts'
+import { LIMIT_SHORTER_THAN_SLEEP_MINUTES, simulateComputerSleep } from '../../helpers/put-computer-to-sleep.ts'
 import { passed, failed } from '../../helpers/run-deslop.ts'
 import { writeMachineSettings } from '../../helpers/write-machine-settings.ts'
 
@@ -263,10 +263,10 @@ test(
     f.save({
       value: {
         ...f.load(),
-        actions: [{ computerSleeps: ASLEEP_MS }],
+        actions: [{ computerSleeps: true }],
       },
     })
-    nameDeslopProcess({ f })
+    simulateComputerSleep({ f })
     passed({
       result: f.call({
         args: [

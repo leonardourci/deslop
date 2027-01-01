@@ -1,3 +1,5 @@
+import { sleepScript } from './put-computer-to-sleep.ts'
+
 export const fakeAgent = `#!/usr/bin/env node
 const fs = require('node:fs');
 const cp = require('node:child_process');
@@ -32,12 +34,7 @@ process.stdin.on('end', () => {
     while (!fs.existsSync(action.block)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   }
   if (action.computerSleeps) {
-    const wait = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-    const deslop = Number(process.env.DESLOP_PID);
-    process.kill(deslop, 'SIGSTOP');
-    wait(action.computerSleeps);
-    process.kill(deslop, 'SIGCONT');
-    wait(500);
+    ${sleepScript};
   }
   if (action.browse) {
     state.calls[state.calls.length - 1].browsed = cp.execFileSync(process.execPath, ['-e', "require('http').get(process.env.DESLOP_BROWSER_URL + process.argv[1], r => { let b = ''; r.on('data', c => b += c); r.on('end', () => process.stdout.write(b)); })", action.browse]).toString();
