@@ -1,4 +1,4 @@
-import { sleepScript } from './put-computer-to-sleep.ts'
+import { requestClockAdvance } from './advance-process-clock.ts'
 
 export const fakeAgent = `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -34,7 +34,7 @@ process.stdin.on('end', () => {
     while (!fs.existsSync(action.block)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   }
   if (action.computerSleeps) {
-    ${sleepScript};
+    ${requestClockAdvance};
   }
   if (action.browse) {
     state.calls[state.calls.length - 1].browsed = cp.execFileSync(process.execPath, ['-e', "require('http').get(process.env.DESLOP_BROWSER_URL + process.argv[1], r => { let b = ''; r.on('data', c => b += c); r.on('end', () => process.stdout.write(b)); })", action.browse]).toString();

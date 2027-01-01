@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { writeCheckWrapper } from '../../helpers/write-check-wrapper.ts'
 import { running } from '../../helpers/is-process-running.ts'
-import { LIMIT_SHORTER_THAN_SLEEP_MINUTES, simulateComputerSleep, sleepScript } from '../../helpers/put-computer-to-sleep.ts'
+import { LIMIT_SHORTER_THAN_ADVANCE_MINUTES, advanceClockOnRequest, requestClockAdvance } from '../../helpers/advance-process-clock.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 
 const DEFAULT_LIMIT_MINUTES = 15
@@ -151,10 +151,13 @@ test(
   t => {
     const f = checkScript({
       t: t,
-      limits: { tests: LIMIT_SHORTER_THAN_SLEEP_MINUTES },
-      script: sleepScript,
+      limits: { tests: LIMIT_SHORTER_THAN_ADVANCE_MINUTES },
+      script: requestClockAdvance,
     })
-    simulateComputerSleep({ f })
+    advanceClockOnRequest({
+      f,
+      asleep: true,
+    })
     passed({
       result: f.call({
         args: [

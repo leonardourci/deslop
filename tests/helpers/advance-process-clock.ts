@@ -2,26 +2,32 @@ import type { createScratchRepo } from './create-scratch-repo.ts'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const ASLEEP_MS = 3_600_000
-export const LIMIT_SHORTER_THAN_SLEEP_MINUTES = 15
+const ADVANCE_MS = 3_600_000
+export const LIMIT_SHORTER_THAN_ADVANCE_MINUTES = 15
 
-export const sleepScript = `const fs = require('node:fs')
-const request = process.env.HOME + '/sleep-request'
+export const requestClockAdvance = `const fs = require('node:fs')
+const request = process.env.HOME + '/clock-request'
 const acknowledged = request + '.ack'
 const ACKNOWLEDGEMENT_LIMIT_MS = 30000
 const end = performance.now() + ACKNOWLEDGEMENT_LIMIT_MS
 fs.writeFileSync(request, '')
 while (!fs.existsSync(acknowledged)) {
   process.kill(Number(process.env.DESLOP_PID), 0)
-  if (performance.now() >= end) throw new Error('deslop did not acknowledge the simulated sleep')
+  if (performance.now() >= end) throw new Error('deslop did not acknowledge the clock advance')
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
 }
 `
 
-export function simulateComputerSleep({ f }: { f: ReturnType<typeof createScratchRepo> }) {
+export function advanceClockOnRequest({
+  f,
+  asleep = false,
+}: {
+  f: ReturnType<typeof createScratchRepo>
+  asleep?: boolean
+}) {
   const preload = join(
     f.home,
-    'sleep-clock.cjs',
+    'advance-clock.cjs',
   )
   writeFileSync(
     preload,
@@ -30,7 +36,7 @@ export function simulateComputerSleep({ f }: { f: ReturnType<typeof createScratc
   const fs = require('node:fs')
   const request = ${JSON.stringify(join(
     f.home,
-    'sleep-request',
+    'clock-request',
   ))}
   const now = performance.now.bind(performance)
   const date = Date.now
@@ -38,10 +44,10 @@ export function simulateComputerSleep({ f }: { f: ReturnType<typeof createScratc
   const schedule = globalThis.setTimeout
   const cancel = globalThis.clearTimeout
   const pending = new Map()
-  let asleepMs = 0
-  Date.now = () => date() + asleepMs
-  performance.now = () => now() + asleepMs
-  process.hrtime.bigint = () => ticks() + BigInt(asleepMs) * 1000000n
+  let elapsedMs = 0
+  Date.now = () => date() + elapsedMs
+  performance.now = () => now() + elapsedMs
+  process.hrtime.bigint = () => ticks() + BigInt(${asleep ? 'elapsedMs' : '0'}) * 1000000n
   globalThis.setTimeout = (callback, ms, ...args) => {
     const fire = () => {
       pending.delete(timer)
@@ -58,7 +64,7 @@ export function simulateComputerSleep({ f }: { f: ReturnType<typeof createScratc
   const watcher = fs.watch(${JSON.stringify(f.home)}, () => {
     if (!fs.existsSync(request)) return
     watcher.close()
-    asleepMs = ${ASLEEP_MS}
+    elapsedMs = ${ADVANCE_MS}
     for (const [timer, {at, fire}] of [...pending].sort((a, b) => a[1].at - b[1].at)) {
       if (!pending.has(timer) || at > performance.now()) continue
       cancel(timer)

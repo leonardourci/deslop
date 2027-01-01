@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { writeCheckWrapper } from '../../helpers/write-check-wrapper.ts'
 import { lintCheck, lintFixture } from '../../helpers/enable-fallback-lint.ts'
+import { advanceClockOnRequest, requestClockAdvance } from '../../helpers/advance-process-clock.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 
 const SHELL_ARGUMENT_COUNT = 3
-const QUEUED_LONGER_THAN_LIMIT_MS = 3_600_000
 
 for (const custom of [
   false,
@@ -165,41 +165,15 @@ test('time spent queued does not consume the local command timeout', t => {
     f.home,
     'queued-wrapper.cjs',
   )
-  const preload = join(
-    f.home,
-    'queue-clock.cjs',
-  )
   f.env.DESLOP_CHECK_WRAPPER = wrapper
-  f.env.NODE_OPTIONS = `--require=${preload}`
-  writeFileSync(preload, `
-const childProcess = require('node:child_process')
-const fs = require('node:fs')
-const originalSpawn = childProcess.spawn
-const now = performance.now.bind(performance)
-let queuedMs = 0
-performance.now = () => now() + queuedMs
-childProcess.spawn = function(command, args, options) {
-  const child = originalSpawn(command, args, options)
-  if (command === process.env.DESLOP_CHECK_WRAPPER) child.stdout.once('data', () => {
-    queuedMs = ${QUEUED_LONGER_THAN_LIMIT_MS}
-    setTimeout(() => fs.writeFileSync(process.env.HOME + '/admitted', ''), 1500)
-  })
-  return child
-}
-require('node:module').syncBuiltinESMExports()
-`)
+  advanceClockOnRequest({ f })
   writeFileSync(wrapper, `#!/usr/bin/env node
-const fs = require('node:fs')
 const { spawnSync } = require('node:child_process')
-const grant = process.env.HOME + '/admitted'
-const watcher = fs.watch(process.env.HOME, () => {
-  if (!fs.existsSync(grant)) return
-  watcher.close()
-  const [, , , , command, ...args] = process.argv
-  const result = spawnSync(command, args, {stdio: 'inherit'})
-  process.exitCode = result.status ?? 1
-})
 process.stdout.write(process.argv.slice(2).join(' ') + '\\nqueued\\n' + ${JSON.stringify(queueOutput)} + '\\n')
+${requestClockAdvance}
+const [, , , , command, ...args] = process.argv
+const result = spawnSync(command, args, {stdio: 'inherit'})
+process.exitCode = result.status ?? 1
 `, { mode: 0o755 })
   passed({
     result: f.call({
@@ -238,14 +212,14 @@ test('a wrapper that runs the check on another computer can hold it to the limit
     f.home,
     'other-computer.cjs',
   )
+  advanceClockOnRequest({ f })
   writeFileSync(
     f.env.DESLOP_CHECK_WRAPPER,
     `#!/usr/bin/env node
 console.log('allowed ' + process.env.DESLOP_CHECK_LIMIT_SECONDS + ' seconds there')
-setTimeout(() => {
-  process.stdout.write(process.env.DESLOP_CHECK_START)
-  process.exitCode = process.env.DESLOP_CHECK_LIMIT_SECONDS === '3' ? 0 : 1
-}, 4500)
+${requestClockAdvance}
+process.stdout.write(process.env.DESLOP_CHECK_START)
+process.exitCode = process.env.DESLOP_CHECK_LIMIT_SECONDS === '3' ? 0 : 1
 `,
     { mode: 0o755 },
   )
