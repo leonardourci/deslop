@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
-import { LIMIT_SHORTER_THAN_SLEEP_MINUTES, simulateComputerSleep } from '../../helpers/put-computer-to-sleep.ts'
+import { LIMIT_SHORTER_THAN_ADVANCE_MINUTES, advanceClockOnRequest } from '../../helpers/advance-process-clock.ts'
 import { passed, failed } from '../../helpers/run-deslop.ts'
 import { writeMachineSettings } from '../../helpers/write-machine-settings.ts'
 
@@ -266,7 +266,10 @@ test(
         actions: [{ computerSleeps: true }],
       },
     })
-    simulateComputerSleep({ f })
+    advanceClockOnRequest({
+      f,
+      asleep: true,
+    })
     passed({
       result: f.call({
         args: [
@@ -274,7 +277,7 @@ test(
           '--reviewer',
           'fixture',
           '--agent-timeout',
-          String(LIMIT_SHORTER_THAN_SLEEP_MINUTES),
+          String(LIMIT_SHORTER_THAN_ADVANCE_MINUTES),
         ],
       }),
     })
