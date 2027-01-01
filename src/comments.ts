@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
-import ts from 'typescript'
+import { createRequire } from 'node:module'
+import type ts from 'typescript'
 import type { FileDiff } from './diff.ts'
 import { regularFile } from './scope.ts'
 
@@ -72,10 +73,11 @@ function typescriptComments({
   path: string
   text: string
 }) {
-  const source = ts.createSourceFile(
+  const typescript: typeof ts = createRequire(import.meta.url)('typescript')
+  const source = typescript.createSourceFile(
     path,
     text,
-    ts.ScriptTarget.Latest,
+    typescript.ScriptTarget.Latest,
     true,
   )
   const ranges = new Map<number, ts.CommentRange>()
@@ -90,11 +92,11 @@ function typescriptComments({
     }
 
     const comments = [
-      ...ts.getLeadingCommentRanges(
+      ...typescript.getLeadingCommentRanges(
         text,
         node.pos,
       ) || [],
-      ...ts.getTrailingCommentRanges(
+      ...typescript.getTrailingCommentRanges(
         text,
         node.pos,
       ) || [],
