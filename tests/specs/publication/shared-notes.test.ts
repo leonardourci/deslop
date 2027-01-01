@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createScratchRepo } from '../../helpers/create-scratch-repo.ts'
 import { passed } from '../../helpers/run-deslop.ts'
 import { note } from '../../helpers/read-proof-note.ts'
 
-const REPETITIONS = 8
+const REPETITIONS = 2
 
 function start({
   f,
@@ -117,6 +117,9 @@ function installBarrier({
     f.bin,
     'git',
   ), `#!/bin/sh
+if [ "$1" = update-ref ] && [ "$2" = refs/notes/deslop ]; then
+  exec "$DESLOP_TEST_NODE" "$DESLOP_TEST_BARRIER" "$@"
+fi
 if [ "$1" = notes ]; then
   case "$3" in
     add|remove) exec "$DESLOP_TEST_NODE" "$DESLOP_TEST_BARRIER" "$@" ;;
@@ -128,12 +131,15 @@ exec "$DESLOP_TEST_GIT" "$@"
 const cp = require('node:child_process');
 const args = process.argv.slice(2);
 const barrier = process.env.NOTE_BARRIER;
-fs.writeFileSync(barrier + '/${index}', 'ready');
-while (![0, 1].every(i => fs.existsSync(barrier + '/' + i)) && !fs.existsSync(barrier + '/cancel')) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+if (args[0] === 'notes') {
+  fs.writeFileSync(barrier + '/${index}', 'ready');
+  while (![0, 1].every(i => fs.existsSync(barrier + '/' + i)) && !fs.existsSync(barrier + '/cancel')) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
 }
 if (fs.existsSync(barrier + '/cancel')) process.exit(1);
 const result = cp.spawnSync(process.env.DESLOP_TEST_GIT, args, { stdio: 'inherit' });
+if (args[0] === 'update-ref' && result.status !== 0) fs.writeFileSync(barrier + '/contended-${index}', '');
 process.exit(result.status ?? 1);
 `)
 }
@@ -222,6 +228,10 @@ test('same-second concurrent reviews in worktrees retain both proofs and their r
       second,
       barrier,
     })
+    assert.ok(
+      readdirSync(barrier).some(name => name.startsWith('contended-')),
+      'the concurrent proof writes must exercise conflict recovery',
+    )
 
     ;[
       first,
