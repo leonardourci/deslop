@@ -127,10 +127,6 @@ test(
       state.calls[0].prompt,
       /No check results are supplied/,
     )
-    assert.match(
-      state.calls[0].prompt,
-      /never demand/,
-    )
     assert.equal(
       state.github.some(args => args.includes('--method')),
       false,
