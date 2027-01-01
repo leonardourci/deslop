@@ -95,7 +95,7 @@ test(
         f.root,
         'invalid.js',
       ),
-      'export const unusedPair = { left: 1, right: 2 };',
+      '// KEEP: Field names match the wire format.\nexport const unusedPair = { left: 1, right: 2 };',
     )
     mkdirSync(
       join(
@@ -147,6 +147,7 @@ test(
       /deslop\/entries-on-lines/,
     )
     const prompt = f.load().calls[0].prompt.split('\n\nBranch diff')[0]
+    assert.ok(prompt.includes('invalid.js:1: // KEEP: Field names match the wire format.'))
     assert.match(
       prompt,
       /review-code:/,
