@@ -2,25 +2,73 @@ import type { createScratchRepo } from './create-scratch-repo.ts'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const ASLEEP_MS = 7000
-export const LIMIT_SHORTER_THAN_SLEEP_MINUTES = 0.1
+const ASLEEP_MS = 3_600_000
+export const LIMIT_SHORTER_THAN_SLEEP_MINUTES = 15
 
-export const sleepScript = `const deslop = Number(process.env.DESLOP_PID)
-process.kill(deslop, 'SIGSTOP')
-setTimeout(() => {
-  process.kill(deslop, 'SIGCONT')
-  setTimeout(() => {}, 500)
-}, ${ASLEEP_MS})
+export const sleepScript = `const fs = require('node:fs')
+const request = process.env.HOME + '/sleep-request'
+const acknowledged = request + '.ack'
+const ACKNOWLEDGEMENT_LIMIT_MS = 30000
+const end = performance.now() + ACKNOWLEDGEMENT_LIMIT_MS
+fs.writeFileSync(request, '')
+while (!fs.existsSync(acknowledged)) {
+  process.kill(Number(process.env.DESLOP_PID), 0)
+  if (performance.now() >= end) throw new Error('deslop did not acknowledge the simulated sleep')
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+}
 `
 
-export function nameDeslopProcess({ f }: { f: ReturnType<typeof createScratchRepo> }) {
+export function simulateComputerSleep({ f }: { f: ReturnType<typeof createScratchRepo> }) {
   const preload = join(
     f.home,
-    'name-deslop-process.cjs',
+    'sleep-clock.cjs',
   )
   writeFileSync(
     preload,
-    'process.env.DESLOP_PID ??= String(process.pid)\n',
+    `if (!process.env.DESLOP_PID) {
+  process.env.DESLOP_PID = String(process.pid)
+  const fs = require('node:fs')
+  const request = ${JSON.stringify(join(
+    f.home,
+    'sleep-request',
+  ))}
+  const now = performance.now.bind(performance)
+  const date = Date.now
+  const ticks = process.hrtime.bigint
+  const schedule = globalThis.setTimeout
+  const cancel = globalThis.clearTimeout
+  const pending = new Map()
+  let asleepMs = 0
+  Date.now = () => date() + asleepMs
+  performance.now = () => now() + asleepMs
+  process.hrtime.bigint = () => ticks() + BigInt(asleepMs) * 1000000n
+  globalThis.setTimeout = (callback, ms, ...args) => {
+    const fire = () => {
+      pending.delete(timer)
+      callback(...args)
+    }
+    const timer = schedule(fire, ms)
+    pending.set(timer, { at: performance.now() + ms, fire })
+    return timer
+  }
+  globalThis.clearTimeout = timer => {
+    pending.delete(timer)
+    cancel(timer)
+  }
+  const watcher = fs.watch(${JSON.stringify(f.home)}, () => {
+    if (!fs.existsSync(request)) return
+    watcher.close()
+    asleepMs = ${ASLEEP_MS}
+    for (const [timer, {at, fire}] of [...pending].sort((a, b) => a[1].at - b[1].at)) {
+      if (!pending.has(timer) || at > performance.now()) continue
+      cancel(timer)
+      fire()
+    }
+    fs.writeFileSync(request + '.ack', '')
+  })
+  watcher.unref()
+}
+`,
   )
   f.env.NODE_OPTIONS = `${f.env.NODE_OPTIONS || ''} --require=${preload}`
 }
